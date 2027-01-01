@@ -141,3 +141,93 @@ jobs:
           "${IME_BIN}" package --dir /tmp/ime-e2e-proj --out /tmp/ime-e2e-dist
           test -f /tmp/ime-e2e-dist/demo-ime-0.1.0/manifest.json
           cat /tmp/ime-e2e-dist/demo-ime-0.1.0/manifest.json
+
+  macos-imk:
+    name: macos-imk (C ABI & IMK .app build/link)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit from .tool-versions
+        run: |
+          set -euo pipefail
+          VERSION="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "${VERSION}"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Build foreign_library (src/ffi) and verify C ABI on macOS
+        run: |
+          set -euo pipefail
+          moon build --target native --release src/ffi
+          FFI_ARCHIVE="$(find _build/native/release/build -name '*.a' | head -n 1)"
+          echo "Found macOS FFI archive: ${FFI_ARCHIVE}"
+          test -f "${FFI_ARCHIVE}"
+          clang -std=c11 -O2 -Wall -Wextra -Werror -Iinclude \
+            platforms/common/ime_mbt_host.c \
+            platforms/common/test_c_abi.c \
+            "${FFI_ARCHIVE}" -lm -o /tmp/test_c_abi_macos
+          /tmp/test_c_abi_macos
+
+      - name: Build and link macOS IMK .app bundle
+        run: |
+          set -euo pipefail
+          FFI_ARCHIVE="$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$(find _build/native/release/build -name '*.a' | head -n 1)")"
+          make -C platforms/macos-imk IME_MBT_FFI_LIB="${FFI_ARCHIVE}"
+          test -x _build/macos-imk/ImeMbt.app/Contents/MacOS/ImeMbt
+          test -f _build/macos-imk/ImeMbt.app/Contents/Info.plist
+          plutil -lint _build/macos-imk/ImeMbt.app/Contents/Info.plist
+          otool -L _build/macos-imk/ImeMbt.app/Contents/MacOS/ImeMbt | grep -F "InputMethodKit"
+
+  windows-tsf:
+    name: windows-tsf (C++17 COM .dll build/link)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit from .tool-versions
+        run: |
+          $ErrorActionPreference = "Stop"
+          $line = (Get-Content .tool-versions | Where-Object { $_ -match '^moonbit ' } | Select-Object -First 1)
+          $version = $line.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[1].Trim()
+          Write-Host "Installing MoonBit $version"
+          $env:MOONBIT_INSTALL_VERSION = $version
+          irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
+          "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build foreign_library (src/ffi) on Windows
+        run: |
+          $ErrorActionPreference = "Stop"
+          moon version --all
+          moon build --target native --release src/ffi
+          $lib = Get-ChildItem -Path "_build\native\release\build" -Recurse -Filter "*.lib" | Select-Object -First 1
+          if (-not $lib) { throw "Failed to locate compiled MoonBit FFI .lib" }
+          Write-Host "Found Windows FFI lib: $($lib.FullName)"
+
+      - name: Build and link Windows TSF COM DLL (ime_mbt_tsf.dll)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $lib = Get-ChildItem -Path "_build\native\release\build" -Recurse -Filter "*.lib" | Select-Object -First 1
+          $ffiC = Get-ChildItem -Path "_build\native\release\build\ffi" -Recurse -Filter "*.c" | Select-Object -First 1
+          cmake -S platforms/windows-tsf -B _build/windows-tsf `
+            -DIME_MBT_FFI_LIB="$($lib.FullName)" `
+            -DIME_MBT_FFI_C="$($ffiC.FullName)" `
+            -DIME_MBT_MOON_HOME="$env:USERPROFILE\.moon"
+          cmake --build _build/windows-tsf --config Release
+          $dll = "_build\windows-tsf\Release\ime_mbt_tsf.dll"
+          $ps1 = "_build\windows-tsf\install.ps1"
+          if (-not (Test-Path $dll)) { throw "Missing $dll" }
+          if (-not (Test-Path $ps1)) { throw "Missing $ps1" }
+          Write-Host "Built $dll and $ps1"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Recurse -Filter "dumpbin.exe" | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          $exports = & $dumpbin.FullName /EXPORTS $dll | Out-String
+          Write-Host $exports
+          foreach ($sym in @("DllGetClassObject", "DllCanUnloadNow", "DllRegisterServer", "DllUnregisterServer")) {
+            if ($exports -notmatch $sym) { throw "Missing COM export: $sym" }
+          }
