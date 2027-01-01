@@ -2,6 +2,6 @@ import {
   "f4ah6o/ime",
 }
 
-import "test" {
+import {
   "f4ah6o/ime/headless",
-}
+} for "test"
