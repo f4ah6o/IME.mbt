@@ -1,0 +1,11 @@
+_build/
+.mooncakes/
+target/
+*.o
+*.so
+*.dylib
+*.dll
+*.a
+*.lib
+*.exe
+*.app/
