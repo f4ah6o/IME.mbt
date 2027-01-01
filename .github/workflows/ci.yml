@@ -5,35 +5,69 @@ on:
   pull_request:
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   pure-core:
-    name: Pure MoonBit core (native / wasm-gc / js)
+    name: Pure MoonBit core (${{ matrix.target }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ native, wasm-gc, js ]
     steps:
       - uses: actions/checkout@v4
-      - name: Install MoonBit
+      - name: Install MoonBit from .tool-versions
         run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          set -euo pipefail
+          VERSION="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          echo "Installing MoonBit ${VERSION}"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "${VERSION}"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Toolchain version
-        run: moon version
-      - name: Check (deny warnings)
-        run: moon check --deny-warn
-      - name: Test native
-        run: moon test --target native
-      - name: Test wasm-gc
-        run: moon test --target wasm-gc
-      - name: Test js
-        run: moon test --target js
-      - name: Scenario runner smoke test
+      - name: Verify toolchain version matches .tool-versions
         run: |
+          set -euo pipefail
+          EXPECTED="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          moonc -v
+          moon version --all
+          moonc -v | grep -F "${EXPECTED}"
+      - name: Verify Pure MoonBit core boundary (zero C stubs, OS headers, or gpui.mbt deps)
+        run: |
+          set -euo pipefail
+          if find src -maxdepth 1 -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.m' -o -name '*.mm' \) | grep -q .; then
+            echo "Pure core boundary violated: native source found in src/" >&2
+            exit 1
+          fi
+          PURE_DIRS="src/encoding src/protocol src/client src/headless src/gpui src/examples"
+          for d in $PURE_DIRS; do
+            if find "$d" -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.m' -o -name '*.mm' \) | grep -q .; then
+              echo "Pure core boundary violated: native source found in $d" >&2
+              exit 1
+            fi
+          done
+          if grep -rn "native-stub\|gpui\.mbt\|gpui-mbt" moon.mod src/moon.pkg src/encoding src/protocol src/client src/headless src/gpui src/examples; then
+            echo "Pure core boundary violated: forbidden dependency or stub reference" >&2
+            exit 1
+          fi
+      - name: Check --deny-warn (${{ matrix.target }})
+        run: moon check --deny-warn --target "${{ matrix.target }}"
+      - name: Test (${{ matrix.target }})
+        run: moon test --target "${{ matrix.target }}"
+      - name: Scenario runner smoke test (native only)
+        if: matrix.target == 'native'
+        run: |
+          set -euo pipefail
           moon build --target native
-          IME=$(find _build/native/debug/build/cmd/ime -maxdepth 1 -type f \( -name 'ime.exe' -o -name 'ime' \) | head -n 1)
+          IME="$(find _build/native/debug/build/cmd/ime -maxdepth 1 -type f \( -name 'ime.exe' -o -name 'ime' \) | head -n 1)"
           "$IME" test --skip-moon-test
 
   linux-native:
     name: Linux native (C ABI, Fcitx5 addon, Wayland/IBus build, CLI E2E)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Install Linux development headers
@@ -41,23 +75,46 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y \
             libwayland-dev wayland-protocols libxkbcommon-dev libdbus-1-dev \
-            libfcitx5core-dev cmake pkg-config build-essential
-      - name: Install MoonBit
+            libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev \
+            cmake pkg-config build-essential
+      - name: Install MoonBit from .tool-versions
         run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          set -euo pipefail
+          VERSION="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "${VERSION}"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
       - name: Build release native artifacts
         run: moon build --target native --release
+      - name: Verify FFI archive exports (nm)
+        run: |
+          set -euo pipefail
+          ARCHIVE="$(find _build/native/release/build -name 'ffi.a' | head -n 1)"
+          test -f "$ARCHIVE"
+          nm -g --defined-only "$ARCHIVE" | grep -q 'ime_mbt_engine_new'
+          nm -g --defined-only "$ARCHIVE" | grep -q 'ime_mbt_session_process_key'
+          nm -g --defined-only "$ARCHIVE" | grep -q 'ime_mbt_session_take_patch_json'
       - name: Common C ABI test (ctest)
         run: sh tests/c_abi/run_c_abi_test.sh
-      - name: Build Fcitx5 addon
+      - name: Build Fcitx5 addon and verify exported factory symbol (nm)
         run: |
-          cmake -S platforms/linux-fcitx5 -B build/fcitx5 -DIME_MBT_ROOT="$PWD"
+          set -euo pipefail
+          FFI_ARCHIVE="$(realpath "$(find _build/native/release/build -name 'ffi.a' | head -n 1)")"
+          FFI_C="$(realpath "$(find _build/native/release/build/ffi -name 'ffi.c' | head -n 1)")"
+          cmake -S platforms/linux-fcitx5 -B build/fcitx5 \
+            -DIME_MBT_ROOT="$PWD" \
+            -DIME_MBT_ID=ime-mbt \
+            -DIME_MBT_FFI_LIB="${FFI_ARCHIVE}" \
+            -DIME_MBT_FFI_C="${FFI_C}" \
+            -DIME_MBT_MOON_HOME="$HOME/.moon"
           cmake --build build/fcitx5 -j
+          SO="build/fcitx5/libime_mbt_ime_mbt.so"
+          test -f "$SO"
+          nm -D "$SO" | grep -q 'fcitx_addon_factory_instance'
       - name: CLI E2E (new -> test -> package -> install dry-run)
         run: |
+          set -euo pipefail
           moon build --target native
-          IME=$(find _build/native/debug/build/cmd/ime -maxdepth 1 -type f \( -name 'ime.exe' -o -name 'ime' \) | head -n 1)
+          IME="$(find _build/native/debug/build/cmd/ime -maxdepth 1 -type f \( -name 'ime.exe' -o -name 'ime' \) | head -n 1)"
           rm -rf /tmp/test-my-ime
           "$IME" new /tmp/test-my-ime --name "My IME"
           IME_MBT_HOME="$PWD" "$IME" test --project /tmp/test-my-ime
@@ -67,42 +124,85 @@ jobs:
   macos-imk:
     name: macOS IMK app bundle
     runs-on: macos-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Install MoonBit
+      - name: Install MoonBit from .tool-versions
         run: |
-          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          set -euo pipefail
+          VERSION="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "${VERSION}"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Build release archive
-        run: moon build --target native --release
+      - name: Build release archive and verify exports (nm)
+        run: |
+          set -euo pipefail
+          moon build --target native --release
+          ARCHIVE="$(find _build/native/release/build -name 'ffi.a' | head -n 1)"
+          test -f "$ARCHIVE"
+          nm -gU "$ARCHIVE" | grep -q '_ime_mbt_session_process_key'
+          nm -gU "$ARCHIVE" | grep -q '_ime_mbt_session_take_patch_json'
+      - name: Common C ABI test
+        run: sh tests/c_abi/run_c_abi_test.sh
       - name: Build InputMethodKit .app
         run: sh platforms/macos-imk/build.sh
-      - name: Verify bundle
+      - name: Verify bundle and links (otool)
         run: |
-          test -x "build/macos-imk/My IME.app/Contents/MacOS/My IME"
-          plutil -lint "build/macos-imk/My IME.app/Contents/Info.plist"
-          file "build/macos-imk/My IME.app/Contents/MacOS/My IME"
+          set -euo pipefail
+          APP="build/macos-imk/My IME.app"
+          test -x "$APP/Contents/MacOS/My IME"
+          plutil -lint "$APP/Contents/Info.plist"
+          file "$APP/Contents/MacOS/My IME"
+          otool -L "$APP/Contents/MacOS/My IME" | grep -F "InputMethodKit"
 
   windows-tsf:
     name: Windows TSF COM DLL
     runs-on: windows-latest
+    timeout-minutes: 25
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
-      - name: Install MoonBit
-        run: irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
-      - name: Add MoonBit to PATH
-        run: echo "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-      - name: Build release archive
-        run: moon build --target native --release
+      - name: Install MoonBit from .tool-versions
+        run: |
+          $ErrorActionPreference = "Stop"
+          $line = (Get-Content .tool-versions | Where-Object { $_ -match '^moonbit ' } | Select-Object -First 1)
+          $version = $line.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[1].Trim()
+          Write-Host "Installing MoonBit $version"
+          $env:MOONBIT_INSTALL_VERSION = $version
+          irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
+          "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build release archive and verify exports (dumpbin)
+        run: |
+          $ErrorActionPreference = "Stop"
+          moon build --target native --release
+          $lib = Get-ChildItem -Path "_build\native\release\build" -Recurse -Filter "*.lib" | Where-Object { $_.Name -like 'ffi*.lib' } | Select-Object -First 1
+          if (-not $lib) { throw "Failed to locate compiled MoonBit FFI .lib" }
+          Write-Host "Found Windows FFI lib: $($lib.FullName)"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Recurse -Filter "dumpbin.exe" | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          $symbols = & $dumpbin.FullName /LINKERMEMBER:1 $lib.FullName | Out-String
+          if ($symbols -notmatch 'ime_mbt_session_process_key') { throw "Missing ime_mbt_session_process_key in FFI lib" }
+          if ($symbols -notmatch 'ime_mbt_session_take_patch_json') { throw "Missing ime_mbt_session_take_patch_json in FFI lib" }
       - name: Build TSF DLL
         run: |
+          $ErrorActionPreference = "Stop"
           cmake -S platforms/windows-tsf -B build/windows-tsf `
             -DIME_MBT_ROOT="$PWD" `
             -DMOON_HOME="$env:USERPROFILE\.moon"
           cmake --build build/windows-tsf --config Release
-      - name: Verify DLL exists
+      - name: Verify DLL exports (dumpbin)
         run: |
-          Get-ChildItem -Recurse build/windows-tsf -Filter 'ime_mbt_tsf.dll' | ForEach-Object { $_.FullName }
+          $ErrorActionPreference = "Stop"
+          $dll = Get-ChildItem -Recurse build/windows-tsf -Filter 'ime_mbt_tsf.dll' | Select-Object -First 1
+          if (-not $dll) { throw "Missing ime_mbt_tsf.dll" }
+          Write-Host "Built $($dll.FullName)"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem -Path "$vsPath\VC\Tools\MSVC" -Recurse -Filter "dumpbin.exe" | Where-Object { $_.FullName -match 'Hostx64\\x64' } | Select-Object -First 1
+          $exports = & $dumpbin.FullName /EXPORTS $dll.FullName | Out-String
+          Write-Host $exports
+          foreach ($sym in @("DllGetClassObject", "DllCanUnloadNow", "DllRegisterServer", "DllUnregisterServer")) {
+            if ($exports -notmatch $sym) { throw "Missing COM export: $sym" }
+          }

@@ -153,7 +153,7 @@ void CImeTextService::OnEditFinished() {
   }
   CImeEditSession *session = new CImeEditSession(this, next);
   if (session) {
-    HRESULT hr = context_->RequestEditSession(client_id_, session, TF_ES_SYNC | TF_ES_ASYNCDONTCARE, nullptr);
+    HRESULT hr = context_->RequestEditSession(client_id_, session, TF_ES_SYNC | TF_ES_READWRITE, nullptr);
     if (FAILED(hr)) {
       std::lock_guard<std::mutex> lock(queue_lock_);
       pending_.insert(pending_.begin(), next);

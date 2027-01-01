@@ -12,7 +12,6 @@ import {
   "f4ah6o/ime/examples/ai_ime" @ai,
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x/fs",
 }
 
 options(

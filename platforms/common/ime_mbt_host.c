@@ -13,6 +13,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int g_ime_mbt_host_initialized = 0;
+
+int ime_mbt_host_init(void) {
+  if (!g_ime_mbt_host_initialized) {
+    moonbit_init();
+    g_ime_mbt_host_initialized = 1;
+  }
+  return 1;
+}
+
 #ifdef _WIN32
 #include <windows.h>
 #else

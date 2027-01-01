@@ -124,6 +124,7 @@ class ClassFactory : public IClassFactory {
 }  // namespace
 
 CImeTextService::CImeTextService() {
+  ime_mbt_host_init();
   engine_id_ = ime_mbt_engine_new();
   session_id_ = engine_id_ > 0 ? ime_mbt_session_new(engine_id_) : 0;
   hwnd_ = CreateWindowExW(0, L"STATIC", L"ime.mbt async", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, g_hInst, nullptr);
@@ -210,9 +211,27 @@ UINT CImeTextService::ModifiersFor(WPARAM) {
   return CarbonModifiersFromKeyState(keyboard_state);
 }
 
-STDMETHODIMP CImeTextService::OnTestKeyDown(ITfContext *, WPARAM, LPARAM, BOOL *pfEaten) {
+STDMETHODIMP CImeTextService::OnTestKeyDown(ITfContext *, WPARAM wParam, LPARAM, BOOL *pfEaten) {
   if (!pfEaten) return E_INVALIDARG;
-  *pfEaten = FALSE;
+  // Claim the keys the IME may consume so TSF routes them to OnKeyDown.
+  // Modifier-only keys and system shortcuts remain with the application.
+  int32_t mods = ModifiersFor(wParam);
+  bool handled = (wParam >= 'A' && wParam <= 'Z') ||
+                 (wParam >= '0' && wParam <= '9') ||
+                 wParam == VK_SPACE || wParam == VK_RETURN || wParam == VK_BACK ||
+                 wParam == VK_ESCAPE || wParam == VK_TAB || wParam == VK_DELETE ||
+                 wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_UP ||
+                 wParam == VK_DOWN || wParam == VK_HOME || wParam == VK_END ||
+                 wParam == VK_PRIOR || wParam == VK_NEXT ||
+                 wParam == VK_OEM_1 || wParam == VK_OEM_2 || wParam == VK_OEM_3 ||
+                 wParam == VK_OEM_4 || wParam == VK_OEM_5 || wParam == VK_OEM_6 ||
+                 wParam == VK_OEM_7 || wParam == VK_OEM_MINUS || wParam == VK_OEM_PLUS ||
+                 wParam == VK_OEM_COMMA || wParam == VK_OEM_PERIOD ||
+                 wParam == VK_NUMPAD0 || (wParam >= VK_NUMPAD0 && wParam <= VK_NUMPAD9);
+  if ((mods & (IME_MBT_MOD_CTRL | IME_MBT_MOD_ALT | IME_MBT_MOD_SUPER)) != 0) {
+    handled = false;
+  }
+  *pfEaten = handled ? TRUE : FALSE;
   return S_OK;
 }
 
@@ -231,10 +250,15 @@ STDMETHODIMP CImeTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM l
     context_->AddRef();
   }
   uint32_t mods = ModifiersFor(wParam);
-  const uint32_t raw_code = static_cast<uint32_t>(lParam & 0xFFFF);
-  LPARAM sc = MapVirtualKeyW(raw_code, MAPVK_VK_TO_CHAR);
-  uint32_t scalar = (sc > 0 && sc < 0x110000) ? static_cast<uint32_t>(sc) : 0;
-  int consumed = ime_mbt_session_process_key(session_id_, IME_MBT_KEY_WIN32_VK, raw_code, 0, scalar, mods, IME_MBT_PHASE_PRESS);
+  // wParam is the virtual-key code; lParam contains repeat count, scan code,
+  // and key transition flags. Pass wParam as the VK to the MoonBit key table.
+  const uint32_t vk = static_cast<uint32_t>(wParam);
+  BYTE keyboard_state[256];
+  GetKeyboardState(keyboard_state);
+  wchar_t chars[4];
+  int char_count = ToUnicodeEx(vk, static_cast<UINT>((lParam >> 16) & 0xFF), keyboard_state, chars, 4, 0, GetKeyboardLayout(0));
+  uint32_t scalar = (char_count > 0 && chars[0] != 0) ? static_cast<uint32_t>(chars[0]) : 0;
+  int consumed = ime_mbt_session_process_key(session_id_, IME_MBT_KEY_WIN32_VK, vk, 0, scalar, mods, IME_MBT_PHASE_PRESS);
   if (consumed) {
     *pfEaten = TRUE;
     ApplyPatch(pic);
@@ -314,16 +338,34 @@ extern "C" HRESULT WINAPI DllCanUnloadNow() {
 extern "C" HRESULT WINAPI DllRegisterServer() {
   wchar_t clsid_str[64];
   StringFromGUID2(CLSID_ImeMbtTextService, clsid_str, 64);
-  wchar_t key[256];
-  swprintf_s(key, L"CLSID\\%s", clsid_str);
-  HKEY hkey = nullptr;
-  if (RegCreateKeyExW(HKEY_CLASSES_ROOT, key, 0, nullptr, 0, KEY_WRITE, nullptr, &hkey, nullptr) != ERROR_SUCCESS) return E_FAIL;
-  RegSetValueExW(hkey, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE *>(kTextServiceDescription), sizeof(kTextServiceDescription));
   wchar_t module[MAX_PATH];
-  GetModuleFileNameW(g_hInst, module, MAX_PATH);
-  RegSetValueExW(hkey, L"InprocServer32", 0, REG_SZ, reinterpret_cast<const BYTE *>(module), static_cast<DWORD>((wcslen(module) + 1) * sizeof(wchar_t)));
-  RegSetValueExW(hkey, L"ThreadingModel", 0, REG_SZ, reinterpret_cast<const BYTE *>(L"Apartment"), sizeof(L"Apartment"));
+  DWORD path_len = GetModuleFileNameW(g_hInst, module, MAX_PATH);
+  if (path_len == 0) return HRESULT_FROM_WIN32(GetLastError());
+  if (path_len >= MAX_PATH) return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
+
+  // Register the CLSID key (description) and the InprocServer32 subkey
+  // (module path + ThreadingModel=Apartment), matching PR #3's verified
+  // registration layout.
+  wchar_t clsid_key[256];
+  swprintf_s(clsid_key, L"CLSID\\%s", clsid_str);
+  HKEY hkey = nullptr;
+  LONG status = RegCreateKeyExW(HKEY_CLASSES_ROOT, clsid_key, 0, nullptr, 0, KEY_WRITE, nullptr, &hkey, nullptr);
+  if (status != ERROR_SUCCESS) return HRESULT_FROM_WIN32(status);
+  status = RegSetValueExW(hkey, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE *>(kTextServiceDescription), static_cast<DWORD>(sizeof(kTextServiceDescription)));
   RegCloseKey(hkey);
+  if (status != ERROR_SUCCESS) return HRESULT_FROM_WIN32(status);
+
+  wchar_t inproc_key[320];
+  swprintf_s(inproc_key, L"CLSID\\%s\\InprocServer32", clsid_str);
+  HKEY hkey_inproc = nullptr;
+  status = RegCreateKeyExW(HKEY_CLASSES_ROOT, inproc_key, 0, nullptr, 0, KEY_WRITE, nullptr, &hkey_inproc, nullptr);
+  if (status != ERROR_SUCCESS) return HRESULT_FROM_WIN32(status);
+  status = RegSetValueExW(hkey_inproc, nullptr, 0, REG_SZ, reinterpret_cast<const BYTE *>(module), static_cast<DWORD>((wcslen(module) + 1) * sizeof(wchar_t)));
+  if (status == ERROR_SUCCESS) {
+    status = RegSetValueExW(hkey_inproc, L"ThreadingModel", 0, REG_SZ, reinterpret_cast<const BYTE *>(L"Apartment"), static_cast<DWORD>(sizeof(L"Apartment")));
+  }
+  RegCloseKey(hkey_inproc);
+  if (status != ERROR_SUCCESS) return HRESULT_FROM_WIN32(status);
 
   ITfInputProcessorProfileMgr *profile_mgr = nullptr;
   if (SUCCEEDED(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
@@ -341,7 +383,8 @@ extern "C" HRESULT WINAPI DllUnregisterServer() {
   StringFromGUID2(CLSID_ImeMbtTextService, clsid_str, 64);
   wchar_t key[256];
   swprintf_s(key, L"CLSID\\%s", clsid_str);
-  RegDeleteTreeW(HKEY_CLASSES_ROOT, key);
+  LONG del = RegDeleteTreeW(HKEY_CLASSES_ROOT, key);
+  if (del != ERROR_SUCCESS && del != ERROR_FILE_NOT_FOUND) return HRESULT_FROM_WIN32(del);
   ITfInputProcessorProfileMgr *profile_mgr = nullptr;
   if (SUCCEEDED(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
                                  IID_ITfInputProcessorProfileMgr, reinterpret_cast<void **>(&profile_mgr))) && profile_mgr) {

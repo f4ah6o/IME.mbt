@@ -39,6 +39,10 @@ void moonbit_decref(void *obj);
 typedef moonbit_bytes_t ime_mbt_bytes_t;
 typedef moonbit_string_t ime_mbt_string_t;
 
+/* Idempotent host initializer: calls moonbit_init() exactly once and returns
+ * 1. Every native host must call this before any ime_mbt_* function. */
+int ime_mbt_host_init(void);
+
 /* Engine kinds for ime_mbt_engine_new_kind. */
 #define IME_MBT_ENGINE_ROMAJI 0
 #define IME_MBT_ENGINE_SKK 1

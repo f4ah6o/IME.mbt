@@ -36,6 +36,39 @@ extern "C" fn cli_tui_end() -> Unit = "cli_tui_end"
 extern "C" fn cli_read_key() -> Int32 = "cli_read_key"
 
 ///|
+#borrow(path)
+extern "C" fn cli_file_exists(path : Bytes) -> Int32 = "cli_file_exists"
+
+///|
+#borrow(path)
+extern "C" fn cli_dir_exists(path : Bytes) -> Int32 = "cli_dir_exists"
+
+///|
+#borrow(path)
+extern "C" fn cli_read_file_load(path : Bytes) -> Int32 = "cli_read_file_load"
+
+///|
+extern "C" fn cli_read_file_byte(index : Int32) -> Int32 = "cli_read_file_byte"
+
+///|
+#borrow(path, data)
+extern "C" fn cli_write_file(path : Bytes, data : Bytes, len : Int32) -> Int32 = "cli_write_file"
+
+///|
+#borrow(path)
+extern "C" fn cli_list_dir_load(path : Bytes) -> Int32 = "cli_list_dir_load"
+
+///|
+extern "C" fn cli_list_dir_byte(index : Int32) -> Int32 = "cli_list_dir_byte"
+
+///|
+fn cli_cstr(text : String) -> Bytes {
+  let arr = @encoding.string_to_utf8(text).to_array()
+  arr.push(b'\x00')
+  Bytes::from_array(arr)
+}
+
+///|
 pub fn platform_name() -> String {
   match cli_os() {
     0 => "linux"
@@ -131,42 +164,54 @@ pub fn shell_quote(s : String) -> String {
 
 ///|
 pub fn read_text(path : String) -> String? {
-  Some(@fs.read_file_to_string(path)) catch {
-    _ => None
+  let len = cli_read_file_load(cli_cstr(path))
+  if len < 0 {
+    return None
   }
+  let arr : Array[Byte] = []
+  let mut i = 0
+  while i < len {
+    arr.push(cli_read_file_byte(i).to_byte())
+    i = i + 1
+  }
+  Some(@encoding.utf8_to_string(Bytes::from_array(arr)))
 }
 
 ///|
 pub fn write_text(path : String, content : String) -> Bool {
-  try {
-    @fs.write_string_to_file(path, content)
-    true
-  } catch {
-    _ => false
-  }
+  let data = @encoding.string_to_utf8(content)
+  cli_write_file(cli_cstr(path), data, data.length()) != 0
 }
 
 ///|
 pub fn file_exists(path : String) -> Bool {
-  @fs.path_exists(path)
+  cli_file_exists(cli_cstr(path)) != 0
 }
 
 ///|
 pub fn dir_exists(path : String) -> Bool {
-  @fs.is_dir(path) catch {
-    _ => false
-  }
+  cli_dir_exists(cli_cstr(path)) != 0
 }
 
 ///|
 pub fn list_dir(path : String) -> Array[String] {
   let out : Array[String] = []
-  try {
-    for name in @fs.read_dir(path) {
+  let len = cli_list_dir_load(cli_cstr(path))
+  if len <= 0 {
+    return out
+  }
+  let arr : Array[Byte] = []
+  let mut i = 0
+  while i < len {
+    arr.push(cli_list_dir_byte(i).to_byte())
+    i = i + 1
+  }
+  let text = @encoding.utf8_to_string(Bytes::from_array(arr))
+  for part in text.split("\n") {
+    let name : String = part.to_owned()
+    if name != "" {
       out.push(name)
     }
-  } catch {
-    _ => ()
   }
   out
 }

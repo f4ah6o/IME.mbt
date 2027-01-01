@@ -180,7 +180,9 @@ static void test_worker_pool(void) {
 }
 
 int main(void) {
-  moonbit_init();
+  /* ime_mbt_host_init() must be idempotent and call moonbit_init() once. */
+  CHECK(ime_mbt_host_init() == 1, "first host init");
+  CHECK(ime_mbt_host_init() == 1, "second host init is idempotent");
   printf("ime.mbt C ABI test\n");
   test_romaji_engine();
   test_ai_async_and_surrounding();

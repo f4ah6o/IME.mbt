@@ -18,6 +18,7 @@
 #include <conio.h>
 #define CLI_SEP '\\'
 #else
+#include <dirent.h>
 #include <unistd.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -354,4 +355,183 @@ int32_t cli_read_key(void) {
   if (c == 9) return 10013; /* Tab */
   if (c == 0) return 0;
   return cli_read_utf8(c);
+}
+
+/* ---- filesystem helpers (replaces moonbitlang/x/fs) ------------------- */
+
+static uint8_t *cli_read_buf = NULL;
+static int32_t cli_read_len = 0;
+static char *cli_dir_buf = NULL;
+static int32_t cli_dir_len = 0;
+
+MOONBIT_FFI_EXPORT
+int32_t cli_file_exists(moonbit_bytes_t path) {
+  char *p = cli_dup_bytes(path);
+  if (!p) return 0;
+#ifdef _WIN32
+  DWORD attrs = GetFileAttributesA(p);
+  int ok = (attrs != INVALID_FILE_ATTRIBUTES) ? 1 : 0;
+#else
+  struct stat st;
+  int ok = (stat(p, &st) == 0) ? 1 : 0;
+#endif
+  free(p);
+  return ok;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t cli_dir_exists(moonbit_bytes_t path) {
+  char *p = cli_dup_bytes(path);
+  if (!p) return 0;
+#ifdef _WIN32
+  DWORD attrs = GetFileAttributesA(p);
+  int ok = (attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_DIRECTORY)) ? 1 : 0;
+#else
+  struct stat st;
+  int ok = (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) ? 1 : 0;
+#endif
+  free(p);
+  return ok;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t cli_read_file_load(moonbit_bytes_t path) {
+  if (cli_read_buf != NULL) {
+    free(cli_read_buf);
+    cli_read_buf = NULL;
+    cli_read_len = 0;
+  }
+  char *p = cli_dup_bytes(path);
+  if (!p) return -1;
+  FILE *fp = fopen(p, "rb");
+  free(p);
+  if (!fp) return -1;
+  if (fseek(fp, 0, SEEK_END) != 0) {
+    fclose(fp);
+    return -1;
+  }
+  long sz = ftell(fp);
+  if (sz < 0 || sz > 16 * 1024 * 1024) {
+    fclose(fp);
+    return -1;
+  }
+  rewind(fp);
+  cli_read_buf = (uint8_t *)malloc((size_t)sz + 1);
+  if (!cli_read_buf) {
+    fclose(fp);
+    return -1;
+  }
+  size_t n = (sz > 0) ? fread(cli_read_buf, 1, (size_t)sz, fp) : 0;
+  int io_err = ferror(fp);
+  fclose(fp);
+  if (io_err || n != (size_t)sz) {
+    free(cli_read_buf);
+    cli_read_buf = NULL;
+    return -1;
+  }
+  cli_read_buf[n] = 0;
+  cli_read_len = (int32_t)n;
+  return cli_read_len;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t cli_read_file_byte(int32_t index) {
+  if (!cli_read_buf || index < 0 || index >= cli_read_len) return 0;
+  return (int32_t)cli_read_buf[index];
+}
+
+MOONBIT_FFI_EXPORT
+int32_t cli_write_file(moonbit_bytes_t path, moonbit_bytes_t data, int32_t len) {
+  char *p = cli_dup_bytes(path);
+  if (!p) return 0;
+  FILE *fp = fopen(p, "wb");
+  free(p);
+  if (!fp) return 0;
+  size_t n = (len > 0) ? fwrite(data, 1, (size_t)len, fp) : 0;
+  int ok = (n == (size_t)(len > 0 ? len : 0)) && (fclose(fp) == 0);
+  return ok ? 1 : 0;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t cli_list_dir_load(moonbit_bytes_t path) {
+  if (cli_dir_buf != NULL) {
+    free(cli_dir_buf);
+    cli_dir_buf = NULL;
+    cli_dir_len = 0;
+  }
+  char *p = cli_dup_bytes(path);
+  if (!p) return -1;
+  size_t cap = 1024;
+  size_t used = 0;
+  cli_dir_buf = (char *)malloc(cap);
+  if (!cli_dir_buf) {
+    free(p);
+    return -1;
+  }
+#ifdef _WIN32
+  char pattern[MAX_PATH + 4];
+  snprintf(pattern, sizeof(pattern), "%s\\*", p);
+  WIN32_FIND_DATAA fd;
+  HANDLE h = FindFirstFileA(pattern, &fd);
+  int ok = (h != INVALID_HANDLE_VALUE);
+  while (ok) {
+    if (strcmp(fd.cFileName, ".") != 0 && strcmp(fd.cFileName, "..") != 0) {
+      size_t n = strlen(fd.cFileName);
+      while (used + n + 2 > cap) {
+        cap *= 2;
+        char *nb = (char *)realloc(cli_dir_buf, cap);
+        if (!nb) { free(cli_dir_buf); free(p); return -1; }
+        cli_dir_buf = nb;
+      }
+      memcpy(cli_dir_buf + used, fd.cFileName, n);
+      used += n;
+      cli_dir_buf[used++] = '\n';
+    }
+    ok = FindNextFileA(h, &fd);
+  }
+  if (h != INVALID_HANDLE_VALUE) FindClose(h);
+  free(p);
+  if (h == INVALID_HANDLE_VALUE) {
+    free(cli_dir_buf);
+    cli_dir_buf = NULL;
+    return -1;
+  }
+#else
+  DIR *dir = opendir(p);
+  free(p);
+  if (!dir) {
+    free(cli_dir_buf);
+    cli_dir_buf = NULL;
+    return -1;
+  }
+  struct dirent *entry;
+  while ((entry = readdir(dir)) != NULL) {
+    if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+    size_t n = strlen(entry->d_name);
+    while (used + n + 2 > cap) {
+      cap *= 2;
+      char *nb = (char *)realloc(cli_dir_buf, cap);
+      if (!nb) {
+        closedir(dir);
+        free(cli_dir_buf);
+        cli_dir_buf = NULL;
+        return -1;
+      }
+      cli_dir_buf = nb;
+    }
+    memcpy(cli_dir_buf + used, entry->d_name, n);
+    used += n;
+    cli_dir_buf[used++] = '\n';
+  }
+  closedir(dir);
+#endif
+  cli_dir_buf[used] = 0;
+  cli_dir_len = (int32_t)used;
+  return cli_dir_len;
+}
+
+MOONBIT_FFI_EXPORT
+int32_t cli_list_dir_byte(int32_t index) {
+  if (!cli_dir_buf || index < 0 || index >= cli_dir_len) return 0;
+  return (int32_t)(unsigned char)cli_dir_buf[index];
 }

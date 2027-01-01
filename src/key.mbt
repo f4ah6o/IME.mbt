@@ -362,8 +362,11 @@ fn macos_printable(code : Int32, modifiers : Modifiers) -> Key? {
     0x1D => Some('0')
     0x1F => Some('o')
     0x20 => Some('u')
+    0x22 => Some('i')
     0x23 => Some('p')
     0x25 => Some('l')
+    0x26 => Some('j')
+    0x28 => Some('k')
     0x2D => Some('n')
     0x2E => Some('m')
     _ => None

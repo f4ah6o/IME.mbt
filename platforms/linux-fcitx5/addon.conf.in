@@ -1,11 +1,16 @@
 [Addon]
-Name=ime.mbt @IME_MBT_ID@
+Name=@IME_MBT_ID@
+Category=InputMethod
 Comment=Input method built with ime.mbt
 Library=lib@ADDON_LIBRARY@.so
 Type=SharedLibrary
 Version=0.1.0
+Configurable=False
 
 [InputMethod]
 Name=@IME_MBT_ID@
-Icon=ime-mbt
+Icon=input-keyboard
+Label=Mbt
 LangCode=ja
+Addon=@ADDON_LIBRARY@
+Configurable=False

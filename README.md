@@ -189,7 +189,8 @@ against their own engine through `moon test`.
 
 `src/ffi/include/ime_mbt.h` defines the shared C ABI, and
 `platforms/common/ime_mbt_host.c` provides UTF-8/UTF-16 conversion helpers,
-patch copying, and a C11 worker thread pool. Hosts call `moonbit_init()` once.
+patch copying, and a C11 worker thread pool. Every native host calls the
+idempotent `ime_mbt_host_init()`, which invokes `moonbit_init()` exactly once.
 
 ### Build & verify native pieces
 
@@ -202,7 +203,9 @@ sh tests/c_abi/run_c_abi_test.sh
 sh platforms/macos-imk/build.sh
 
 # Linux Fcitx5 addon (Ubuntu 24.04 with libfcitx5core-dev, pkg-config, cmake)
-cmake -S platforms/linux-fcitx5 -B build/fcitx5 -DIME_MBT_ROOT="$PWD"
+cmake -S platforms/linux-fcitx5 -B build/fcitx5 -DIME_MBT_ROOT="$PWD" \
+  -DIME_MBT_ID=ime-mbt -DIME_MBT_FFI_C="$_build/native/release/build/ffi/ffi.c" \
+  -DIME_MBT_MOON_HOME="$HOME/.moon"
 cmake --build build/fcitx5
 
 # Windows TSF DLL (Windows, MSVC or clang-cl)

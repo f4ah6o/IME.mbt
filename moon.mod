@@ -24,7 +24,3 @@ preferred_target = "native"
 description = "Cross-platform Input Method Framework for MoonBit — Pure MoonBit core, headless CI harness, thin native OS backends, and integrated CLI"
 
 source = "src"
-
-import {
-  "moonbitlang/x@0.5.10",
-}

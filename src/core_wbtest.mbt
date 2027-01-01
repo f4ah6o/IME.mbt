@@ -81,6 +81,21 @@ test "key normalization from xkb win32 and macos" {
   assert_eq(KeyEvent::from_win32_vk(0x70U).key, F(1))
   assert_eq(KeyEvent::from_win32_vk(0x7BU).key, F(12))
   assert_eq(KeyEvent::from_macos_keycode(0x00U).key, Char('a'))
+  assert_eq(KeyEvent::from_macos_keycode(0x22U).key, Char('i'))
+  assert_eq(KeyEvent::from_macos_keycode(0x26U).key, Char('j'))
+  assert_eq(KeyEvent::from_macos_keycode(0x28U).key, Char('k'))
+  assert_eq(
+    KeyEvent::from_macos_keycode(0x22U, modifiers=Modifiers::shift()).key,
+    Char('I'),
+  )
+  assert_eq(
+    KeyEvent::from_macos_keycode(0x26U, modifiers=Modifiers::shift()).key,
+    Char('J'),
+  )
+  assert_eq(
+    KeyEvent::from_macos_keycode(0x28U, modifiers=Modifiers::shift()).key,
+    Char('K'),
+  )
   assert_eq(
     KeyEvent::from_macos_keycode(0x00U, modifiers=Modifiers::shift()).key,
     Char('A'),

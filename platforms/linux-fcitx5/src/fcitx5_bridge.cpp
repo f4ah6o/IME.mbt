@@ -1,292 +1,379 @@
 /*
  * Fcitx5 InputMethodEngineV2 addon that drives the shared ime.mbt C ABI.
  *
- * Build: `moon build --target native --release` first, then
- *   cmake -S platforms/linux-fcitx5 -B build/fcitx5 -DIME_MBT_ROOT=<root>
- *   cmake --build build/fcitx5
- * Requires: libfcitx5core-dev, pkg-config, a C++17 compiler, MoonBit runtime.
- * Linux-only; verified by CI job `linux-native`.
+ * Each fcitx::InputContext owns its own MoonBit session; destroyed input
+ * contexts are cleaned up via fcitx::Instance::watchEvent(InputContextDestroyed).
+ * API usage follows the configuration verified by CI in PR #2/#3, retargeted
+ * to the ime_mbt_* session ABI of this branch.
  */
-#include <fcitx/inputmethodengine.h>
+#include <fcitx-utils/key.h>
 #include <fcitx/addonfactory.h>
+#include <fcitx/addoninstance.h>
 #include <fcitx/addonmanager.h>
 #include <fcitx/inputcontext.h>
+#include <fcitx/inputmethodengine.h>
 #include <fcitx/inputpanel.h>
+#include <fcitx/instance.h>
 #include <fcitx/candidatelist.h>
 #include <fcitx/text.h>
-#include <fcitx-utils/key.h>
-#include <fcitx-utils/keysym.h>
-#include <fcitx-utils/log.h>
 
 #include <cstdint>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "ime_mbt.h"
 
 namespace {
 
-/* ---- minimal JSON string/number extraction for TurnPatch --------------- */
-
-void append_utf8(std::string &out, unsigned int cp) {
-  if (cp <= 0x7F) {
-    out.push_back(static_cast<char>(cp));
-  } else if (cp <= 0x7FF) {
-    out.push_back(static_cast<char>(0xC0 | (cp >> 6)));
-    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-  } else if (cp <= 0xFFFF) {
-    out.push_back(static_cast<char>(0xE0 | (cp >> 12)));
-    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-  } else if (cp <= 0x10FFFF) {
-    out.push_back(static_cast<char>(0xF0 | (cp >> 18)));
-    out.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
-    out.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
-    out.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
-  }
+int32_t to_mbt_mods(fcitx::KeyStates states) {
+  int32_t bits = 0;
+  if (states.test(fcitx::KeyState::Shift)) bits |= IME_MBT_MOD_SHIFT;
+  if (states.test(fcitx::KeyState::Ctrl)) bits |= IME_MBT_MOD_CTRL;
+  if (states.test(fcitx::KeyState::Alt)) bits |= IME_MBT_MOD_ALT;
+  if (states.test(fcitx::KeyState::Super)) bits |= IME_MBT_MOD_SUPER;
+  if (states.test(fcitx::KeyState::CapsLock)) bits |= IME_MBT_MOD_CAPS_LOCK;
+  return bits;
 }
 
-std::string parse_json_string(const std::string &json, size_t pos) {
-  std::string out;
-  if (pos >= json.size() || json[pos] != '"') return out;
-  pos++;
-  while (pos < json.size()) {
-    char c = json[pos++];
-    if (c == '"') break;
-    if (c != '\\') {
-      out.push_back(c);
+int hex_val(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+  if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+  return -1;
+}
+
+bool extract_json_object(const std::string &json, const std::string &key, std::string &out) {
+  std::string needle = "\"" + key + "\":{";
+  auto pos = json.find(needle);
+  if (pos == std::string::npos) return false;
+  size_t start = pos + needle.size() - 1;
+  int depth = 0;
+  bool in_str = false;
+  bool esc = false;
+  for (size_t i = start; i < json.size(); ++i) {
+    char c = json[i];
+    if (in_str) {
+      if (esc) {
+        esc = false;
+      } else if (c == '\\') {
+        esc = true;
+      } else if (c == '"') {
+        in_str = false;
+      }
       continue;
     }
-    if (pos >= json.size()) break;
-    char e = json[pos++];
-    switch (e) {
-      case 'n': out.push_back('\n'); break;
-      case 'r': out.push_back('\r'); break;
-      case 't': out.push_back('\t'); break;
-      case 'b': out.push_back('\b'); break;
-      case 'f': out.push_back('\f'); break;
-      case '"': out.push_back('"'); break;
-      case '\\': out.push_back('\\'); break;
-      case '/': out.push_back('/'); break;
-      case 'u': {
-        if (pos + 4 > json.size()) break;
-        unsigned int cp = 0;
-        for (int i = 0; i < 4; i++) {
-          char h = json[pos++];
-          cp <<= 4;
-          if (h >= '0' && h <= '9') cp |= static_cast<unsigned int>(h - '0');
-          else if (h >= 'a' && h <= 'f') cp |= static_cast<unsigned int>(h - 'a' + 10);
-          else if (h >= 'A' && h <= 'F') cp |= static_cast<unsigned int>(h - 'A' + 10);
-        }
-        if (cp >= 0xD800 && cp <= 0xDBFF && pos + 6 <= json.size() && json[pos] == '\\' && json[pos + 1] == 'u') {
-          pos += 2;
-          unsigned int lo = 0;
-          for (int i = 0; i < 4; i++) {
-            char h = json[pos++];
-            lo <<= 4;
-            if (h >= '0' && h <= '9') lo |= static_cast<unsigned int>(h - '0');
-            else if (h >= 'a' && h <= 'f') lo |= static_cast<unsigned int>(h - 'a' + 10);
-            else if (h >= 'A' && h <= 'F') lo |= static_cast<unsigned int>(h - 'A' + 10);
-          }
-          cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
-        }
-        append_utf8(out, cp);
-        break;
+    if (c == '"') {
+      in_str = true;
+    } else if (c == '{') {
+      ++depth;
+    } else if (c == '}') {
+      --depth;
+      if (depth == 0) {
+        out = json.substr(start, i - start + 1);
+        return true;
       }
-      default: out.push_back(e); break;
     }
   }
-  return out;
+  return false;
 }
 
-bool find_key(const std::string &json, const std::string &key, size_t *value_pos) {
+bool extract_json_string(const std::string &json, const std::string &key, std::string &out) {
+  std::string needle = "\"" + key + "\":\"";
+  auto pos = json.find(needle);
+  if (pos == std::string::npos) return false;
+  pos += needle.size();
+  std::string val;
+  while (pos < json.size()) {
+    char c = json[pos++];
+    if (c == '\\' && pos < json.size()) {
+      char next = json[pos++];
+      switch (next) {
+        case 'n': val.push_back('\n'); break;
+        case 'r': val.push_back('\r'); break;
+        case 't': val.push_back('\t'); break;
+        case 'b': val.push_back('\b'); break;
+        case 'f': val.push_back('\f'); break;
+        case '"': val.push_back('"'); break;
+        case '\\': val.push_back('\\'); break;
+        case '/': val.push_back('/'); break;
+        case 'u':
+          if (pos + 4 <= json.size()) {
+            int h0 = hex_val(json[pos]);
+            int h1 = hex_val(json[pos + 1]);
+            int h2 = hex_val(json[pos + 2]);
+            int h3 = hex_val(json[pos + 3]);
+            if (h0 >= 0 && h1 >= 0 && h2 >= 0 && h3 >= 0) {
+              uint32_t cp = static_cast<uint32_t>((h0 << 12) | (h1 << 8) | (h2 << 4) | h3);
+              if (cp < 0x80) {
+                val.push_back(static_cast<char>(cp));
+              } else if (cp < 0x800) {
+                val.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+                val.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+              } else {
+                val.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+                val.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                val.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+              }
+              pos += 4;
+            }
+          }
+          break;
+        default: val.push_back(next); break;
+      }
+    } else if (c == '"') {
+      out = val;
+      return true;
+    } else {
+      val.push_back(c);
+    }
+  }
+  return false;
+}
+
+bool extract_json_int(const std::string &json, const std::string &key, int &out) {
   std::string needle = "\"" + key + "\":";
-  size_t p = json.find(needle);
-  if (p == std::string::npos) return false;
-  p += needle.size();
-  while (p < json.size() && json[p] == ' ') p++;
-  *value_pos = p;
-  return true;
-}
-
-bool extract_string(const std::string &json, const std::string &key, std::string *out) {
-  size_t p = 0;
-  if (!find_key(json, key, &p)) return false;
-  if (p >= json.size() || json[p] != '"') return false;
-  *out = parse_json_string(json, p);
-  return true;
-}
-
-bool extract_int(const std::string &json, const std::string &key, int *out) {
-  size_t p = 0;
-  if (!find_key(json, key, &p)) return false;
-  if (p >= json.size()) return false;
+  auto pos = json.find(needle);
+  if (pos == std::string::npos) return false;
+  pos += needle.size();
   bool neg = false;
-  if (json[p] == '-') { neg = true; p++; }
+  if (pos < json.size() && json[pos] == '-') {
+    neg = true;
+    ++pos;
+  }
   int value = 0;
   bool any = false;
-  while (p < json.size() && json[p] >= '0' && json[p] <= '9') {
-    value = value * 10 + (json[p] - '0');
-    p++;
+  while (pos < json.size() && json[pos] >= '0' && json[pos] <= '9') {
+    value = value * 10 + (json[pos] - '0');
+    ++pos;
     any = true;
   }
   if (!any) return false;
-  *out = neg ? -value : value;
+  out = neg ? -value : value;
   return true;
 }
 
-std::vector<std::string> extract_candidate_texts(const std::string &json) {
+std::vector<std::string> extract_candidate_texts(const std::string &candidates_obj) {
   std::vector<std::string> out;
-  size_t p = 0;
-  if (!find_key(json, "candidates", &p)) return out;
-  if (p >= json.size() || json[p] != '{') return out;
-  size_t items = json.find("\"items\":", p);
+  auto items = candidates_obj.find("\"items\":");
   if (items == std::string::npos) return out;
-  size_t arr = json.find('[', items);
+  auto arr = candidates_obj.find('[', items);
   if (arr == std::string::npos) return out;
   size_t i = arr + 1;
-  while (i < json.size()) {
-    if (json[i] == ']') break;
-    if (json[i] == '{') {
-      size_t next = json.find('}', i);
-      if (next == std::string::npos) break;
-      std::string obj = json.substr(i, next - i + 1);
+  while (i < candidates_obj.size()) {
+    if (candidates_obj[i] == ']') break;
+    if (candidates_obj[i] == '{') {
+      // Find the matching closing brace for this item object.
+      int depth = 0;
+      bool in_str = false;
+      bool esc = false;
+      size_t start = i;
+      size_t end = std::string::npos;
+      for (size_t j = i; j < candidates_obj.size(); ++j) {
+        char c = candidates_obj[j];
+        if (in_str) {
+          if (esc) {
+            esc = false;
+          } else if (c == '\\') {
+            esc = true;
+          } else if (c == '"') {
+            in_str = false;
+          }
+          continue;
+        }
+        if (c == '"') {
+          in_str = true;
+        } else if (c == '{') {
+          ++depth;
+        } else if (c == '}') {
+          --depth;
+          if (depth == 0) {
+            end = j;
+            break;
+          }
+        }
+      }
+      if (end == std::string::npos) break;
+      std::string obj = candidates_obj.substr(start, end - start + 1);
       std::string text;
-      if (extract_string(obj, "text", &text)) out.push_back(text);
-      i = next + 1;
+      if (extract_json_string(obj, "text", text)) out.push_back(text);
+      i = end + 1;
     } else {
-      i++;
+      ++i;
     }
   }
   return out;
 }
 
-uint32_t fcitx_modifiers(const fcitx::Key &key) {
-  fcitx::KeyStates states = key.states();
-  uint32_t mods = 0;
-  if (states.test(fcitx::KeyState::Shift)) mods |= IME_MBT_MOD_SHIFT;
-  if (states.test(fcitx::KeyState::Ctrl)) mods |= IME_MBT_MOD_CTRL;
-  if (states.test(fcitx::KeyState::Alt)) mods |= IME_MBT_MOD_ALT;
-  if (states.test(fcitx::KeyState::Super)) mods |= IME_MBT_MOD_SUPER;
-  if (states.test(fcitx::KeyState::CapsLock)) mods |= IME_MBT_MOD_CAPS_LOCK;
-  return mods;
-}
-
-class ImeMbtEngine : public fcitx::InputMethodEngineV2 {
+class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
  public:
-  ImeMbtEngine() {
+  explicit ImeMbtEngine(fcitx::Instance *instance) : instance_(instance) {
+    ime_mbt_host_init();
     engine_id_ = ime_mbt_engine_new();
-    session_id_ = ime_mbt_session_new(engine_id_);
-  }
-  ~ImeMbtEngine() override {
-    if (session_id_ > 0) ime_mbt_session_free(session_id_);
-    if (engine_id_ > 0) ime_mbt_engine_free(engine_id_);
+    if (instance_ != nullptr) {
+      ic_destroyed_handler_ = instance_->watchEvent(
+          fcitx::EventType::InputContextDestroyed,
+          fcitx::EventWatcherPhase::Default,
+          [this](fcitx::Event &event) {
+            auto &icEvent = static_cast<fcitx::InputContextEvent &>(event);
+            auto it = sessions_.find(icEvent.inputContext());
+            if (it != sessions_.end()) {
+              ime_mbt_session_free(it->second);
+              sessions_.erase(it);
+            }
+          });
+    }
   }
 
-  void keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent) override {
-    if (!keyEvent.isRelease()) return;
-    const fcitx::Key &key = keyEvent.key();
-    uint32_t sym = static_cast<uint32_t>(key.sym());
-    uint32_t code = static_cast<uint32_t>(key.code());
-    uint32_t mods = fcitx_modifiers(key);
-    int consumed = ime_mbt_session_process_key(
-        session_id_, IME_MBT_KEY_XKB, code, sym, 0, mods, IME_MBT_PHASE_PRESS);
-    apply_patch(keyEvent.inputContext());
-    if (consumed) keyEvent.filterAndAccept();
+  ~ImeMbtEngine() override {
+    for (auto &kv : sessions_) {
+      ime_mbt_session_free(kv.second);
+    }
+    sessions_.clear();
+    if (engine_id_ > 0) {
+      ime_mbt_engine_free(engine_id_);
+      engine_id_ = 0;
+    }
   }
 
   void activate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
-    ime_mbt_session_activate(session_id_);
+    auto sid = ensure_session(event.inputContext());
+    ime_mbt_session_activate(sid);
     apply_patch(event.inputContext());
   }
 
   void deactivate(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
-    ime_mbt_session_deactivate(session_id_);
-    apply_patch(event.inputContext());
+    auto *ic = event.inputContext();
+    auto sid = ensure_session(ic);
+    ime_mbt_session_deactivate(sid);
+    apply_patch(ic);
+    ic->inputPanel().reset();
+    ic->updatePreedit();
   }
 
   void reset(const fcitx::InputMethodEntry &, fcitx::InputContextEvent &event) override {
-    ime_mbt_session_reset(session_id_);
-    apply_patch(event.inputContext());
+    auto *ic = event.inputContext();
+    auto sid = ensure_session(ic);
+    ime_mbt_session_reset(sid);
+    apply_patch(ic);
+    ic->inputPanel().reset();
+    ic->updatePreedit();
   }
 
-  void select_candidate(int index) {
-    ime_mbt_session_select_candidate(session_id_, index);
+  void keyEvent(const fcitx::InputMethodEntry &, fcitx::KeyEvent &keyEvent) override {
+    if (keyEvent.isRelease()) {
+      return;
+    }
+    auto *ic = keyEvent.inputContext();
+    auto sid = ensure_session(ic);
+    const fcitx::Key &key = keyEvent.key();
+    uint32_t keysym = static_cast<uint32_t>(key.sym());
+    uint32_t keycode = static_cast<uint32_t>(key.code());
+    uint32_t mods = static_cast<uint32_t>(to_mbt_mods(key.states()));
+    int32_t consumed = ime_mbt_session_process_key(
+        sid,
+        IME_MBT_KEY_XKB,
+        keycode,
+        keysym,
+        0,
+        mods,
+        IME_MBT_PHASE_PRESS);
+    apply_patch(ic);
+    if (consumed) {
+      keyEvent.filterAndAccept();
+    }
   }
 
  private:
+  int32_t ensure_session(fcitx::InputContext *ic) {
+    auto it = sessions_.find(ic);
+    if (it != sessions_.end()) {
+      return it->second;
+    }
+    int32_t sid = ime_mbt_session_new(engine_id_);
+    sessions_[ic] = sid;
+    return sid;
+  }
+
   void apply_patch(fcitx::InputContext *ic) {
+    if (!ic) return;
+    // The session id is stored per IC; apply_patch is always called after
+    // ensure_session(), so look it up again.
+    int32_t sid = 0;
+    {
+      auto it = sessions_.find(ic);
+      if (it == sessions_.end()) return;
+      sid = it->second;
+    }
     int32_t len = 0;
-    char *json = ime_mbt_host_patch_to_cstr(session_id_, &len);
+    char *json = ime_mbt_host_patch_to_cstr(sid, &len);
     if (!json) return;
     std::string patch(json, static_cast<size_t>(len));
     ime_mbt_host_free_cstr(json);
-    auto *panel = ic->inputPanel();
 
-    std::string commit;
-    if (extract_string(patch, "commit_text", &commit) && !commit.empty()) {
-      ic->commitString(commit);
+    std::string commit_text;
+    if (extract_json_string(patch, "commit_text", commit_text) && !commit_text.empty()) {
+      ic->commitString(commit_text);
     }
 
-    std::string preedit;
-    bool has_preedit = extract_string(patch, "preedit", &preedit);
-    size_t preedit_pos = 0;
-    if (!has_preedit || preedit.empty()) {
-      // The preedit field is an object when active; look for plain_text inside it.
-      size_t p = 0;
-      if (find_key(patch, "preedit", &p) && p < patch.size() && patch[p] == '{') {
-        size_t next = patch.find('}', p);
-        if (next != std::string::npos) {
-          std::string preedit_obj = patch.substr(p, next - p + 1);
-          if (extract_string(preedit_obj, "plain_text", &preedit)) has_preedit = true;
-        }
-      }
-    }
-    if (has_preedit && !preedit.empty()) {
-      fcitx::Text text(preedit);
-      text.setAttribute(0, preedit.size(), fcitx::AttributeList::Underline);
+    auto &panel = ic->inputPanel();
+    std::string preedit_obj;
+    std::string preedit_text;
+    if (extract_json_object(patch, "preedit", preedit_obj) &&
+        extract_json_string(preedit_obj, "plain_text", preedit_text)) {
+      fcitx::Text text;
+      text.append(preedit_text, fcitx::TextFormatFlag::Underline);
       int cursor_bytes = 0;
-      if (extract_int(patch, "preedit_cursor_utf8", &cursor_bytes)) {
+      if (extract_json_int(preedit_obj, "cursor_utf8", cursor_bytes)) {
         text.setCursor(static_cast<int>(cursor_bytes));
+      } else {
+        text.setCursor(static_cast<int>(preedit_text.size()));
       }
-      panel->setClientPreedit(text);
+      panel.setClientPreedit(text);
     } else {
-      panel->setClientPreedit(fcitx::Text());
+      panel.setClientPreedit(fcitx::Text());
     }
 
-    std::vector<std::string> candidates = extract_candidate_texts(patch);
-    if (!candidates.empty()) {
-      auto list = std::make_unique<fcitx::CommonCandidateList>();
-      list->setPageSize(9);
-      for (const std::string &cand : candidates) {
-        list->append<fcitx::CandidateWord>(fcitx::Text(cand));
+    std::string candidates_obj;
+    if (extract_json_object(patch, "candidates", candidates_obj)) {
+      std::vector<std::string> texts = extract_candidate_texts(candidates_obj);
+      if (!texts.empty()) {
+        auto list = std::make_unique<fcitx::CommonCandidateList>();
+        list->setPageSize(9);
+        for (const std::string &cand : texts) {
+          list->append<fcitx::CandidateWord>(fcitx::Text(cand));
+        }
+        int selected = 0;
+        if (extract_json_int(candidates_obj, "selected", selected) && selected >= 0) {
+          list->setCursorPosition(selected);
+        }
+        panel.setCandidateList(std::move(list));
+      } else {
+        panel.setCandidateList(nullptr);
       }
-      int selected = 0;
-      if (extract_int(patch, "selected", &selected)) list->setCursorPosition(selected);
-      panel->setCandidateList(std::move(list));
     } else {
-      panel->setCandidateList(nullptr);
+      panel.setCandidateList(nullptr);
     }
-    panel->setAuxDown(fcitx::Text());
+
     ic->updatePreedit();
     ic->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
   }
 
+  fcitx::Instance *instance_;
   int32_t engine_id_ = 0;
-  int32_t session_id_ = 0;
+  std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> ic_destroyed_handler_;
+  std::unordered_map<fcitx::InputContext *, int32_t> sessions_;
 };
 
-class ImeMbtEngineFactory : public fcitx::AddonFactory {
+class ImeMbtAddonFactory final : public fcitx::AddonFactory {
  public:
-  fcitx::AddonInstance *create(fcitx::AddonManager *) override {
-    return new ImeMbtEngine();
+  fcitx::AddonInstance *create(fcitx::AddonManager *manager) override {
+    return new ImeMbtEngine(manager->instance());
   }
 };
 
 }  // namespace
 
-FCITX_ADDON_FACTORY(ImeMbtEngineFactory)
+FCITX_ADDON_FACTORY(ImeMbtAddonFactory)

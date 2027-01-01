@@ -17,6 +17,7 @@ final class ImeMbtSession {
   private var sessionId: Int32 = 0
 
   init?() {
+    guard ime_mbt_host_init() != 0 else { return nil }
     engineId = ime_mbt_engine_new()
     guard engineId > 0 else { return nil }
     sessionId = ime_mbt_session_new(engineId)
