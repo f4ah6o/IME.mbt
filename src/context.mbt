@@ -1,10 +1,11 @@
 ///|
+#derive(Debug, Eq)
 pub(all) struct CaretRect {
   x : Int
   y : Int
   width : Int
   height : Int
-} derive(Show, Eq)
+}
 
 ///|
 pub fn CaretRect::zero() -> CaretRect {
@@ -12,11 +13,12 @@ pub fn CaretRect::zero() -> CaretRect {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct SurroundingText {
   text : String
   cursor_utf16 : Int
   anchor_utf16 : Int
-} derive(Show, Eq)
+}
 
 ///|
 pub fn SurroundingText::empty() -> SurroundingText {
@@ -24,12 +26,13 @@ pub fn SurroundingText::empty() -> SurroundingText {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct AsyncTicket {
   ticket_id : UInt64
   session_id : UInt64
   generation : UInt64
   payload : String
-} derive(Show, Eq)
+}
 
 ///|
 /// Returns true if the ticket's generation no longer matches the session's current generation.
@@ -38,12 +41,14 @@ pub fn AsyncTicket::is_stale(self : AsyncTicket, current_generation : UInt64) ->
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct DeleteSurrounding {
   before_utf16 : Int
   after_utf16 : Int
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct TurnPatch {
   consumed : Bool
   commit_text : String?
@@ -53,7 +58,7 @@ pub(all) struct TurnPatch {
   clear_candidates : Bool
   delete_surrounding : DeleteSurrounding?
   pending_ticket : AsyncTicket?
-} derive(Show, Eq)
+}
 
 ///|
 pub fn TurnPatch::noop(consumed? : Bool = false) -> TurnPatch {
@@ -112,12 +117,14 @@ pub fn TurnPatch::clear_all() -> TurnPatch {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct AsyncResponse {
   ticket : AsyncTicket
   patch : TurnPatch
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct Context {
   session_id : UInt64
   generation : UInt64
@@ -126,7 +133,7 @@ pub(all) struct Context {
   preedit : Preedit
   candidates : CandidateList
   input_mode : String
-} derive(Show, Eq)
+}
 
 ///|
 pub fn Context::new(session_id : UInt64) -> Context {

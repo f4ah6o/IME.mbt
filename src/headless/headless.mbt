@@ -82,20 +82,22 @@ pub fn[M] HeadlessHost::preedit_text(self : HeadlessHost[M]) -> String {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct ScenarioStepResult {
   index : Int
   op : String
   passed : Bool
   detail : String
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct ScenarioReport {
   total : Int
   passed : Int
   failed : Int
   steps : Array[ScenarioStepResult]
-} derive(Show, Eq)
+}
 
 ///|
 pub fn ScenarioReport::is_ok(self : ScenarioReport) -> Bool {

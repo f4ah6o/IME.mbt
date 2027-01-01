@@ -1,24 +1,27 @@
 ///|
+#derive(Debug, Eq)
 pub(all) enum SegmentStyle {
   Raw
   Underline
   Selected
   Converted
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct PreeditSegment {
   start_utf16 : Int
   end_utf16 : Int
   style : SegmentStyle
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct Preedit {
   text : String
   cursor_utf16 : Int
   segments : Array[PreeditSegment]
-} derive(Show, Eq)
+}
 
 ///|
 pub fn Preedit::empty() -> Preedit {
@@ -47,13 +50,14 @@ pub fn Preedit::with_cursor(
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct Candidate {
   id : String
   text : String
   label : String
   annotation : String?
   comment : String?
-} derive(Show, Eq)
+}
 
 ///|
 pub fn Candidate::new(
@@ -68,12 +72,13 @@ pub fn Candidate::new(
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct CandidateList {
   items : Array[Candidate]
   selected_index : Int
   page_size : Int
   cursor_visible : Bool
-} derive(Show, Eq)
+}
 
 ///|
 pub fn CandidateList::empty() -> CandidateList {

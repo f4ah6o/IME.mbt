@@ -1,11 +1,12 @@
 ///|
+#derive(Debug, Eq)
 pub(all) struct Modifiers {
   shift : Bool
   ctrl : Bool
   alt : Bool
   meta : Bool
   caps_lock : Bool
-} derive(Show, Eq)
+}
 
 ///|
 pub fn Modifiers::none() -> Modifiers {
@@ -23,6 +24,7 @@ pub fn Modifiers::with_ctrl() -> Modifiers {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum KeyCode {
   Enter
   Escape
@@ -40,15 +42,16 @@ pub(all) enum KeyCode {
   End
   Char(Char)
   Unknown(Int)
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct KeyEvent {
   code : KeyCode
   modifiers : Modifiers
   text : String?
   is_repeat : Bool
-} derive(Show, Eq)
+}
 
 ///|
 pub fn KeyEvent::new(

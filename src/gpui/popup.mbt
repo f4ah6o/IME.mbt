@@ -1,18 +1,21 @@
 ///|
+#derive(Debug, Eq)
 pub(all) struct ViewportRect {
   x : Int
   y : Int
   width : Int
   height : Int
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct PopupSize {
   width : Int
   height : Int
-} derive(Show, Eq)
+}
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct PopupPlacement {
   x : Int
   y : Int
@@ -21,7 +24,7 @@ pub(all) struct PopupPlacement {
   flipped_above : Bool
   clamped_x : Bool
   clamped_y : Bool
-} derive(Show, Eq)
+}
 
 ///|
 /// Computes candidate popup placement relative to the caret inside `viewport`.
@@ -86,6 +89,7 @@ pub fn compute_popup_placement(
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) struct PopupTheme {
   background : String
   foreground : String
@@ -95,7 +99,7 @@ pub(all) struct PopupTheme {
   padding : Int
   item_height : Int
   font_size : Int
-} derive(Show, Eq)
+}
 
 ///|
 pub fn PopupTheme::default() -> PopupTheme {
@@ -112,13 +116,14 @@ pub fn PopupTheme::default() -> PopupTheme {
 }
 
 ///|
+#derive(Debug, Eq)
 pub(all) enum SceneNode {
   Box(Int, Int, Int, Int, String)
   Border(Int, Int, Int, Int, String)
   Highlight(Int, Int, Int, Int, String)
   Text(Int, Int, String, String)
   Group(Array[SceneNode])
-} derive(Show, Eq)
+}
 
 ///|
 pub fn build_popup_scene(

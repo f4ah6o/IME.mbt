@@ -1,4 +1,5 @@
 ///|
+#derive(Debug, Eq)
 pub(all) struct Session {
   session_id : UInt64
   mut generation : UInt64
@@ -8,7 +9,7 @@ pub(all) struct Session {
   mut preedit : Preedit
   mut candidates : CandidateList
   mut input_mode : String
-} derive(Show, Eq)
+}
 
 ///|
 pub fn Session::context(self : Session) -> Context {

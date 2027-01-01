@@ -1,9 +1,10 @@
 ///|
+#derive(Debug, Eq)
 pub(all) enum SkkMode {
   Direct
   PreHenkan
   Henkan
-} derive(Show, Eq)
+}
 
 ///|
 /// Minimal Pure MoonBit SKK-style modal IME.
