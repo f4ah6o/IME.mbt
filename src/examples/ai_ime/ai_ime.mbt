@@ -20,7 +20,7 @@ pub impl @ime.InputMethod for AiIme with name(_self) {
 pub impl @ime.InputMethod for AiIme with on_key(self, event, ctx) {
   match event.code {
     @ime.KeyCode::Char(c) => {
-      let sb = StringBuilder::new()
+      let sb = StringBuilder()
       sb.write_string(self.buffer)
       sb.write_char(c)
       self.buffer = sb.to_string()

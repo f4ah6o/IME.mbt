@@ -10,7 +10,7 @@ impl InputMethod for DummyAsyncIme with name(_self) {
 impl InputMethod for DummyAsyncIme with on_key(_self, event, ctx) {
   match event.code {
     KeyCode::Char(c) => {
-      let sb = StringBuilder::new()
+      let sb = StringBuilder()
       sb.write_string(ctx.preedit.text)
       sb.write_char(c)
       let next_text = sb.to_string()

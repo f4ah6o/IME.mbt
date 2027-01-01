@@ -204,7 +204,7 @@ pub impl PopupRenderer for AsciiPopupRenderer with render(
   _placement,
   _theme,
 ) {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   sb.write_string("+------------------+\n")
   for i = 0; i < candidates.items.length(); i = i + 1 {
     let item = candidates.items[i]

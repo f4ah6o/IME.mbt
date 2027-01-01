@@ -10,7 +10,7 @@ impl @ime.InputMethod for EchoIme with name(_self) {
 impl @ime.InputMethod for EchoIme with on_key(_self, event, ctx) {
   match event.code {
     @ime.KeyCode::Char(c) => {
-      let sb = StringBuilder::new()
+      let sb = StringBuilder()
       sb.write_string(ctx.preedit.text)
       sb.write_char(c)
       @ime.TurnPatch::set_preedit(@ime.Preedit::plain(sb.to_string()))

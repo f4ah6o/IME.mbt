@@ -62,7 +62,7 @@ pub fn KeyEvent::new(
 
 ///|
 pub fn KeyEvent::char(c : Char, modifiers? : Modifiers = Modifiers::none()) -> KeyEvent {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   sb.write_char(c)
   { code: KeyCode::Char(c), modifiers, text: Some(sb.to_string()), is_repeat: false }
 }
@@ -105,7 +105,7 @@ pub fn KeyEvent::from_xkb_keysym(
     None =>
       match code {
         KeyCode::Char(c) => {
-          let sb = StringBuilder::new()
+          let sb = StringBuilder()
           sb.write_char(c)
           Some(sb.to_string())
         }
@@ -213,7 +213,7 @@ pub fn KeyEvent::from_win32_vk(
     None =>
       match code {
         KeyCode::Char(c) => {
-          let sb = StringBuilder::new()
+          let sb = StringBuilder()
           sb.write_char(c)
           Some(sb.to_string())
         }

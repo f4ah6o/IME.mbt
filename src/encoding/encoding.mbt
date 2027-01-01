@@ -77,7 +77,7 @@ pub fn string_to_utf8_bytes(s : String) -> Bytes {
 ///|
 /// Decodes UTF-8 bytes into a MoonBit `String`, replacing invalid sequences with U+FFFD.
 pub fn utf8_bytes_to_string(bytes : Bytes) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   let len = bytes.length()
   let mut i = 0
   while i < len {
@@ -262,7 +262,7 @@ pub fn slice_utf16_safe(s : String, start_utf16 : Int, end_utf16 : Int) -> Strin
   if b <= a {
     return ""
   }
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   let mut pos = 0
   for c in s {
     let step = scalar_utf16_len(c)

@@ -144,7 +144,7 @@ pub impl @ime.InputMethod for RomajiKanaIme with name(_self) {
 pub impl @ime.InputMethod for RomajiKanaIme with on_key(self, event, _ctx) {
   match event.code {
     @ime.KeyCode::Char(c) if c >= 'a' && c <= 'z' => {
-      let cs = StringBuilder::new()
+      let cs = StringBuilder()
       cs.write_char(c)
       let ch_str = cs.to_string()
       // Handle 'n' followed by non-vowel/non-y/non-n consonant -> emit 'ん'

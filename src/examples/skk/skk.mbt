@@ -45,7 +45,7 @@ pub impl @ime.InputMethod for SkkIme with on_key(self, event, _ctx) {
       match event.code {
         @ime.KeyCode::Char(c) if c >= 'A' && c <= 'Z' => {
           let lower = (c.to_int() + 32).unsafe_to_char()
-          let sb = StringBuilder::new()
+          let sb = StringBuilder()
           sb.write_char(lower)
           self.mode = SkkMode::PreHenkan
           self.reading = sb.to_string()
@@ -56,7 +56,7 @@ pub impl @ime.InputMethod for SkkIme with on_key(self, event, _ctx) {
     SkkMode::PreHenkan =>
       match event.code {
         @ime.KeyCode::Char(c) if c >= 'a' && c <= 'z' => {
-          let sb = StringBuilder::new()
+          let sb = StringBuilder()
           sb.write_string(self.reading)
           sb.write_char(c)
           self.reading = sb.to_string()

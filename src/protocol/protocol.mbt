@@ -1,7 +1,7 @@
 ///|
 /// Escapes a string as a JSON string literal (including surrounding quotes).
 pub fn json_quote(s : String) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   sb.write_char('"')
   for c in s {
     match c {
@@ -50,7 +50,7 @@ fn segment_style_str(style : @ime.SegmentStyle) -> String {
 ///|
 /// Serializes a `Preedit` into a compact JSON object string.
 pub fn preedit_to_json(preedit : @ime.Preedit) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   sb.write_string("{\"text\":")
   sb.write_string(json_quote(preedit.text))
   sb.write_string(",\"cursor_utf16\":")
@@ -76,7 +76,7 @@ pub fn preedit_to_json(preedit : @ime.Preedit) -> String {
 ///|
 /// Serializes a `CandidateList` into a compact JSON object string.
 pub fn candidate_list_to_json(list : @ime.CandidateList) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   sb.write_string("{\"selected_index\":")
   sb.write_string(list.selected_index.to_string())
   sb.write_string(",\"page_size\":")
@@ -118,7 +118,7 @@ pub fn candidate_list_to_json(list : @ime.CandidateList) -> String {
 ///|
 /// Serializes an `AsyncTicket` into a compact JSON object string.
 pub fn async_ticket_to_json(ticket : @ime.AsyncTicket) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   sb.write_string("{\"ticket_id\":")
   sb.write_string(ticket.ticket_id.to_string())
   sb.write_string(",\"session_id\":")
@@ -134,7 +134,7 @@ pub fn async_ticket_to_json(ticket : @ime.AsyncTicket) -> String {
 ///|
 /// Serializes a `TurnPatch` into a stable JSON object string for FFI and IPC hosts.
 pub fn turn_patch_to_json(patch : @ime.TurnPatch) -> String {
-  let sb = StringBuilder::new()
+  let sb = StringBuilder()
   sb.write_string("{\"consumed\":")
   sb.write_string(if patch.consumed { "true" } else { "false" })
   sb.write_string(",\"clear_preedit\":")
