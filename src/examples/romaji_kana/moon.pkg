@@ -1,5 +1,8 @@
 import {
   "f4ah6o/ime",
   "f4ah6o/ime/encoding",
+}
+
+import "test" {
   "f4ah6o/ime/headless",
 }

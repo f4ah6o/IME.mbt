@@ -1,4 +1,7 @@
 import {
   "f4ah6o/ime",
+}
+
+import "test" {
   "f4ah6o/ime/headless",
 }
