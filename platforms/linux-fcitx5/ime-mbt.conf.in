@@ -1,0 +1,7 @@
+[InputMethod]
+Name=IME.mbt
+Icon=input-keyboard
+Label=Mbt
+LangCode=ja
+Addon=ime-mbt-fcitx5
+Configurable=False
