@@ -119,7 +119,7 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
     if (range) {
       // Place a collapsed caret at preedit_cursor_utf16 (UTF-16 code units).
       ITfRange *caret_range = nullptr;
-      if (SUCCEEDED(range->Clone(ec, &caret_range)) && caret_range) {
+      if (SUCCEEDED(range->Clone(&caret_range)) && caret_range) {
         LONG shifted = 0;
         if (edit.preedit_cursor > 0) {
           caret_range->ShiftStart(ec, edit.preedit_cursor, &shifted, nullptr);

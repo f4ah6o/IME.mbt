@@ -12,6 +12,7 @@
 /* Native Windows builds do not run this backend. */
 int32_t wl_ime_connect(void) { return 0; }
 int32_t wl_ime_next_event(void) { return -1; }
+void wl_ime_event_pop(void) {}
 void wl_ime_disconnect(void) {}
 int32_t wl_ime_is_active(void) { return 0; }
 void wl_ime_set_preedit(const uint8_t *t, int32_t n, int32_t a, int32_t b) { (void)t; (void)n; (void)a; (void)b; }
