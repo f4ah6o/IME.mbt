@@ -112,9 +112,11 @@ jobs:
       - name: Build Fcitx5 InputMethodEngineV2 shared library (.so)
         run: |
           set -euo pipefail
-          FFI_ARCHIVE="$(realpath "$(find _build/native/release/build -name '*.a' | head -n 1)")"
+          FFI_C="$(realpath "$(find _build/native/release/build/ffi -name '*.c' | head -n 1)")"
+          echo "Found FFI C source: ${FFI_C}"
           cmake -S platforms/linux-fcitx5 -B _build/fcitx5 \
-            -DIME_MBT_FFI_LIB="${FFI_ARCHIVE}"
+            -DIME_MBT_FFI_C="${FFI_C}" \
+            -DIME_MBT_MOON_HOME="$HOME/.moon"
           cmake --build _build/fcitx5 -j
           test -f _build/fcitx5/ime-mbt-fcitx5.so
           nm -D _build/fcitx5/ime-mbt-fcitx5.so | grep -q fcitx_addon_factory_instance
