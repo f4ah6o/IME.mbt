@@ -1,0 +1,40 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/protocol"
+
+import {
+  "f4ah6o/ime",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct TurnPatch {
+  consumed : Bool
+  commit_text : String?
+  delete_before_chars : Int32
+  delete_after_chars : Int32
+  delete_before_utf8 : Int32
+  delete_after_utf8 : Int32
+  delete_before_utf16 : Int32
+  delete_after_utf16 : Int32
+  preedit : @ime.Preedit?
+  preedit_cursor_utf8 : Int32
+  preedit_cursor_utf16 : Int32
+  candidates : @ime.CandidateList?
+  async_requests : Array[@ime.AsyncRequest]
+}
+pub fn TurnPatch::empty() -> Self
+pub fn TurnPatch::from_json(@json.Json) -> Self?
+pub fn TurnPatch::from_output(@ime.EngineTurnOutput) -> Self
+pub fn TurnPatch::parse_json(String) -> Self?
+pub fn TurnPatch::to_json(Self) -> @json.Json
+pub fn TurnPatch::to_json_string(Self) -> String
+
+// Type aliases
+
+// Traits

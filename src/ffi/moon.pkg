@@ -1,0 +1,12 @@
+supported_targets = "-all+native"
+
+pkgtype(kind: "foreign_library")
+
+import {
+  "f4ah6o/ime",
+  "f4ah6o/ime/encoding",
+  "f4ah6o/ime/protocol",
+  "f4ah6o/ime/examples/romaji_kana" @romaji,
+  "f4ah6o/ime/examples/skk",
+  "f4ah6o/ime/examples/ai_ime" @ai,
+}

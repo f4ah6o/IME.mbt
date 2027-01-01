@@ -1,0 +1,337 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const CONTENT_HINT_AUTO_CAPITALIZATION : UInt32 = 4
+
+pub const CONTENT_HINT_COMPLETION : UInt32 = 1
+
+pub const CONTENT_HINT_HIDDEN : UInt32 = 64
+
+pub const CONTENT_HINT_LOWERCASE : UInt32 = 8
+
+pub const CONTENT_HINT_SENSITIVE_DATA : UInt32 = 128
+
+pub const CONTENT_HINT_SPELLCHECK : UInt32 = 2
+
+pub const CONTENT_HINT_TITLECASE : UInt32 = 32
+
+pub const CONTENT_HINT_UPPERCASE : UInt32 = 16
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct AsyncRequest {
+  ticket : AsyncTicket
+  tag : String
+  payload : String
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AsyncResult {
+  ticket : AsyncTicket
+  payload : String
+  is_stale : Bool
+}
+pub fn AsyncResult::new(AsyncTicket, String, UInt64) -> Self
+pub fn AsyncResult::with_stale(AsyncTicket, String, Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct AsyncTicket {
+  id : UInt64
+  generation : UInt64
+  tag : String
+}
+pub fn AsyncTicket::new(UInt64, UInt64, String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Candidate {
+  text : String
+  label : String?
+  annotation : String?
+  id : Int32
+}
+pub fn Candidate::new(String, label? : String, annotation? : String, id? : Int32) -> Self
+pub impl ToCandidate for Candidate
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CandidateList {
+  items : Array[Candidate]
+  selected : Int32
+  page_size : Int32
+  visible : Bool
+}
+pub fn CandidateList::current_page(Self) -> Int32
+pub fn CandidateList::is_empty(Self) -> Bool
+pub fn CandidateList::len(Self) -> Int32
+pub fn CandidateList::new(Array[Candidate], selected? : Int32, page_size? : Int32, visible? : Bool) -> Self
+pub fn CandidateList::page_count(Self) -> Int32
+pub fn CandidateList::page_indicator(Self) -> String
+pub fn CandidateList::page_items(Self) -> Array[Candidate]
+pub fn CandidateList::with_selected(Self, Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ContentHint {
+  bits : UInt32
+}
+pub fn ContentHint::combine(Self, Self) -> Self
+pub fn ContentHint::completion() -> Self
+pub fn ContentHint::contains(Self, UInt32) -> Bool
+pub fn ContentHint::none() -> Self
+pub fn ContentHint::sensitive_data() -> Self
+pub fn ContentHint::spellcheck() -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContentPurpose {
+  Normal
+  Alpha
+  Digits
+  Number
+  Url
+  Email
+  Password
+  Pin
+  Terminal
+  Name
+  Date
+  Time
+}
+
+pub struct Context {
+  output : EngineTurnOutput
+  surrounding : SurroundingText?
+  rect : CursorRect?
+  purpose : ContentPurpose
+  hint : ContentHint
+  generation : UInt64
+}
+pub fn Context::cancel(Self) -> Unit
+pub fn Context::clear_preedit(Self) -> Unit
+pub fn Context::commit(Self, String) -> Unit
+pub fn Context::content_hint(Self) -> ContentHint
+pub fn Context::content_purpose(Self) -> ContentPurpose
+pub fn Context::cursor_rect(Self) -> CursorRect?
+pub fn Context::delete_surrounding(Self, Int32, Int32) -> Unit
+pub fn Context::generation(Self) -> UInt64
+pub fn Context::hide_candidates(Self) -> Unit
+pub fn Context::request_async(Self, String, String) -> AsyncTicket
+pub fn Context::select_candidate(Self, Int32) -> Unit
+pub fn Context::set_preedit(Self, String, cursor? : Int32) -> Unit
+pub fn Context::set_preedit_segments(Self, Array[PreeditSegment], cursor? : Int32) -> Unit
+pub fn[T : ToCandidate] Context::show_candidates(Self, Array[T], selected? : Int32, page_size? : Int32) -> Unit
+pub fn Context::surrounding_text(Self) -> SurroundingText?
+
+#derive(Eq, @debug.Debug)
+pub(all) struct CursorRect {
+  x : Int32
+  y : Int32
+  width : Int32
+  height : Int32
+}
+pub fn CursorRect::bottom(Self) -> Int32
+pub fn CursorRect::new(Int32, Int32, Int32, Int32) -> Self
+pub fn CursorRect::right(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct EngineTurnOutput {
+  mut consumed : Bool
+  mut commit_text : String?
+  mut delete_before_chars : Int32
+  mut delete_after_chars : Int32
+  mut delete_before_utf8 : Int32
+  mut delete_after_utf8 : Int32
+  mut delete_before_utf16 : Int32
+  mut delete_after_utf16 : Int32
+  mut preedit : Preedit?
+  mut candidates : CandidateList?
+  async_requests : Array[AsyncRequest]
+  mut next_async_id : UInt64
+  mut generation : UInt64
+}
+pub fn EngineTurnOutput::empty() -> Self
+pub fn EngineTurnOutput::new(UInt64, UInt64, Preedit?, CandidateList?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Key {
+  Char(Char)
+  Space
+  Enter
+  Backspace
+  Delete
+  Escape
+  Tab
+  Left
+  Right
+  Up
+  Down
+  Home
+  End
+  PageUp
+  PageDown
+  Convert
+  NonConvert
+  Kana
+  Eisu
+  ZenHan
+  F(Int32)
+  Unknown(UInt32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyAction {
+  Consumed
+  Forward
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct KeyEvent {
+  key : Key
+  modifiers : Modifiers
+  phase : KeyPhase
+  raw_keycode : UInt32
+  raw_keysym : UInt32
+}
+pub fn KeyEvent::char(Char, modifiers? : Modifiers) -> Self
+pub fn KeyEvent::from_macos_keycode(UInt32, modifiers? : Modifiers, phase? : KeyPhase, raw_keysym? : UInt32) -> Self
+pub fn KeyEvent::from_win32_vk(UInt32, modifiers? : Modifiers, phase? : KeyPhase, raw_keycode? : UInt32) -> Self
+pub fn KeyEvent::from_xkb(UInt32, modifiers? : Modifiers, phase? : KeyPhase, raw_keycode? : UInt32) -> Self
+pub fn KeyEvent::new(Key, modifiers? : Modifiers, phase? : KeyPhase, raw_keycode? : UInt32, raw_keysym? : UInt32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum KeyPhase {
+  Press
+  Repeat
+  Release
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Modifiers {
+  shift : Bool
+  ctrl : Bool
+  alt : Bool
+  super_key : Bool
+  caps_lock : Bool
+}
+pub fn Modifiers::alt() -> Self
+pub fn Modifiers::ctrl() -> Self
+pub fn Modifiers::none() -> Self
+pub fn Modifiers::shift() -> Self
+pub fn Modifiers::with_alt(Self, Bool) -> Self
+pub fn Modifiers::with_caps_lock(Self, Bool) -> Self
+pub fn Modifiers::with_ctrl(Self, Bool) -> Self
+pub fn Modifiers::with_shift(Self, Bool) -> Self
+pub fn Modifiers::with_super(Self, Bool) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Preedit {
+  segments : Array[PreeditSegment]
+  cursor_char : Int32
+}
+pub fn Preedit::cursor_utf16(Self) -> Int32
+pub fn Preedit::cursor_utf8(Self) -> Int32
+pub fn Preedit::empty() -> Self
+pub fn Preedit::length(Self) -> Int32
+pub fn Preedit::new(Array[PreeditSegment], cursor_char? : Int32) -> Self
+pub fn Preedit::plain_text(Self) -> String
+pub fn Preedit::single(String, style? : PreeditStyle, cursor_char? : Int32) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PreeditSegment {
+  text : String
+  style : PreeditStyle
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PreeditStyle {
+  Default
+  None
+  Underline
+  Active
+  Inactive
+  Highlight
+  Selection
+  Incorrect
+}
+
+pub struct Session[M] {
+  im : M
+  mut generation : UInt64
+  mut next_async_id : UInt64
+  mut preedit : Preedit?
+  mut candidates : CandidateList?
+  mut surrounding : SurroundingText?
+  mut rect : CursorRect?
+  mut purpose : ContentPurpose
+  mut hint : ContentHint
+  pending : Array[AsyncTicket]
+  mut last_output : EngineTurnOutput?
+  mut activated : Bool
+}
+pub fn[M : InputMethod] Session::activate(Self[M]) -> Unit
+pub fn[M] Session::candidates(Self[M]) -> CandidateList?
+pub fn[M] Session::cursor_rect(Self[M]) -> CursorRect?
+pub fn[M : InputMethod] Session::deactivate(Self[M]) -> Unit
+pub fn[M : InputMethod] Session::deliver_async(Self[M], AsyncTicket, String) -> AsyncResult
+pub fn[M] Session::generation(Self[M]) -> UInt64
+pub fn[M : InputMethod] Session::handle_key(Self[M], KeyEvent) -> KeyAction
+pub fn[M] Session::is_activated(Self[M]) -> Bool
+pub fn[M] Session::last_output(Self[M]) -> EngineTurnOutput?
+pub fn[M] Session::new(M) -> Self[M]
+pub fn[M : InputMethod] Session::on_surrounding_text(Self[M], SurroundingText) -> Unit
+pub fn[M] Session::pending_tickets(Self[M]) -> Array[AsyncTicket]
+pub fn[M] Session::preedit(Self[M]) -> Preedit?
+pub fn[M : InputMethod] Session::reset(Self[M]) -> Unit
+pub fn[M : InputMethod] Session::select_candidate(Self[M], Int32) -> Unit
+pub fn[M] Session::set_content_type(Self[M], ContentPurpose, ContentHint) -> Unit
+pub fn[M] Session::set_cursor_rect(Self[M], CursorRect) -> Unit
+pub fn[M] Session::surrounding_text(Self[M]) -> SurroundingText?
+pub fn[M] Session::sync_surrounding_text(Self[M], SurroundingText) -> Unit
+pub fn[M] Session::take_output(Self[M]) -> EngineTurnOutput?
+
+pub struct SessionManager[M] {
+  mut next_id : Int32
+  ids : Array[Int32]
+  sessions : Array[Session[M]]
+}
+pub fn[M] SessionManager::count(Self[M]) -> Int32
+pub fn[M] SessionManager::create_session(Self[M], M) -> Int32
+pub fn[M] SessionManager::get(Self[M], Int32) -> Session[M]?
+pub fn[M] SessionManager::new() -> Self[M]
+pub fn[M] SessionManager::remove_session(Self[M], Int32) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SurroundingText {
+  text : String
+  cursor_char : Int32
+  anchor_char : Int32
+}
+pub fn SurroundingText::anchor_utf16(Self) -> Int32
+pub fn SurroundingText::anchor_utf8(Self) -> Int32
+pub fn SurroundingText::cursor_utf16(Self) -> Int32
+pub fn SurroundingText::cursor_utf8(Self) -> Int32
+pub fn SurroundingText::from_utf16(String, Int32, anchor_u16? : Int32) -> Self
+pub fn SurroundingText::from_utf8(String, Int32, anchor_byte? : Int32) -> Self
+pub fn SurroundingText::new(String, Int32, anchor_char? : Int32) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait InputMethod {
+  fn on_key(Self, KeyEvent, Context) -> KeyAction
+  fn on_activate(Self, Context) -> Unit = _
+  fn on_deactivate(Self, Context) -> Unit = _
+  fn on_reset(Self, Context) -> Unit = _
+  fn on_surrounding_text(Self, SurroundingText, Context) -> Unit = _
+  fn on_candidate_select(Self, Int32, Context) -> Unit = _
+  fn on_async_result(Self, AsyncResult, Context) -> Unit = _
+}
+
+pub(open) trait ToCandidate {
+  fn to_candidate(Self) -> Candidate
+}
+pub impl ToCandidate for String

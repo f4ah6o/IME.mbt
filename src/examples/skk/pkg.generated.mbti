@@ -1,0 +1,36 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/examples/skk"
+
+import {
+  "f4ah6o/ime",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type RomajiBuffer
+
+pub struct SkkIME {
+  mut mode : SkkMode
+  mut state : SkkState
+  mut heading : RomajiBuffer
+  mut in_okuri : Bool
+  mut okuri : RomajiBuffer
+  mut candidates : Array[String]
+  mut selected : Int32
+}
+pub fn SkkIME::new() -> Self
+pub impl @ime.InputMethod for SkkIME
+
+#derive(Eq, @debug.Debug)
+type SkkMode
+
+#derive(Eq, @debug.Debug)
+type SkkState
+
+// Type aliases
+
+// Traits

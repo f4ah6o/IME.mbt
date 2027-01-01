@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  pure-core:
+    name: Pure MoonBit core (native / wasm-gc / js)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Toolchain version
+        run: moon version
+      - name: Check (deny warnings)
+        run: moon check --deny-warn
+      - name: Test native
+        run: moon test --target native
+      - name: Test wasm-gc
+        run: moon test --target wasm-gc
+      - name: Test js
+        run: moon test --target js
+      - name: Scenario runner smoke test
+        run: |
+          moon build --target native
+          IME=$(find _build/native/debug/build/cmd/ime -maxdepth 1 -type f \( -name 'ime.exe' -o -name 'ime' \) | head -n 1)
+          "$IME" test --skip-moon-test
+
+  linux-native:
+    name: Linux native (C ABI, Fcitx5 addon, Wayland/IBus build, CLI E2E)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux development headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwayland-dev wayland-protocols libxkbcommon-dev libdbus-1-dev \
+            libfcitx5core-dev cmake pkg-config build-essential
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Build release native artifacts
+        run: moon build --target native --release
+      - name: Common C ABI test (ctest)
+        run: sh tests/c_abi/run_c_abi_test.sh
+      - name: Build Fcitx5 addon
+        run: |
+          cmake -S platforms/linux-fcitx5 -B build/fcitx5 -DIME_MBT_ROOT="$PWD"
+          cmake --build build/fcitx5 -j
+      - name: CLI E2E (new -> test -> package -> install dry-run)
+        run: |
+          moon build --target native
+          IME=$(find _build/native/debug/build/cmd/ime -maxdepth 1 -type f \( -name 'ime.exe' -o -name 'ime' \) | head -n 1)
+          rm -rf /tmp/test-my-ime
+          "$IME" new /tmp/test-my-ime --name "My IME"
+          IME_MBT_HOME="$PWD" "$IME" test --project /tmp/test-my-ime
+          IME_MBT_HOME="$PWD" "$IME" package --project /tmp/test-my-ime --target linux --out /tmp/test-my-ime/dist
+          IME_MBT_HOME="$PWD" "$IME" install --project /tmp/test-my-ime --target fcitx5 --dry-run
+
+  macos-imk:
+    name: macOS IMK app bundle
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Build release archive
+        run: moon build --target native --release
+      - name: Build InputMethodKit .app
+        run: sh platforms/macos-imk/build.sh
+      - name: Verify bundle
+        run: |
+          test -x "build/macos-imk/My IME.app/Contents/MacOS/My IME"
+          plutil -lint "build/macos-imk/My IME.app/Contents/Info.plist"
+          file "build/macos-imk/My IME.app/Contents/MacOS/My IME"
+
+  windows-tsf:
+    name: Windows TSF COM DLL
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MoonBit
+        run: irm https://cli.moonbitlang.com/install/powershell.ps1 | iex
+      - name: Add MoonBit to PATH
+        run: echo "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build release archive
+        run: moon build --target native --release
+      - name: Build TSF DLL
+        run: |
+          cmake -S platforms/windows-tsf -B build/windows-tsf `
+            -DIME_MBT_ROOT="$PWD" `
+            -DMOON_HOME="$env:USERPROFILE\.moon"
+          cmake --build build/windows-tsf --config Release
+      - name: Verify DLL exists
+        run: |
+          Get-ChildItem -Recurse build/windows-tsf -Filter 'ime_mbt_tsf.dll' | ForEach-Object { $_.FullName }

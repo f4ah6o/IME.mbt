@@ -1,0 +1,126 @@
+import Cocoa
+import InputMethodKit
+
+@objc(ImeMbtController)
+public class ImeMbtController: IMKInputController {
+  private let session = ImeMbtSession()
+  private var candidateWindow: IMKCandidates?
+  private var currentCandidates: [String] = []
+  private var currentPreedit: String = ""
+
+  public override func activateServer(_ sender: Any!) {
+    super.activateServer(sender)
+    session?.activate()
+    let patch = session?.takePatch() ?? ImePatch()
+    if let client = sender as? IMKTextInput {
+      updateCursorRect(client: client)
+      apply(patch, client: client)
+    }
+  }
+
+  public override func deactivateServer(_ sender: Any!) {
+    session?.deactivate()
+    if let client = sender as? IMKTextInput {
+      client.setMarkedText(
+        "",
+        selectionRange: NSRange(location: 0, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+    candidateWindow?.hide()
+    currentPreedit = ""
+    currentCandidates = []
+    super.deactivateServer(sender)
+  }
+
+  public override func commitComposition(_ sender: Any!) {
+    session?.reset()
+    currentPreedit = ""
+    currentCandidates = []
+    candidateWindow?.hide()
+    if let client = sender as? IMKTextInput {
+      client.setMarkedText(
+        "",
+        selectionRange: NSRange(location: 0, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+  }
+
+  public override func handle(_ event: NSEvent!, client sender: Any!) -> Bool {
+    guard let event = event, let session = session else { return false }
+    guard event.type == .keyDown else { return false }
+    // Leave command/control shortcuts to the focused application.
+    if event.modifierFlags.contains(.command) || event.modifierFlags.contains(.control) {
+      return false
+    }
+    let mods = imeMbtModifiers(event.modifierFlags)
+    let (consumed, patch) = session.processKey(keycode: event.keyCode, modifiers: mods)
+    if let client = sender as? IMKTextInput {
+      updateCursorRect(client: client)
+      apply(patch, client: client)
+    }
+    return consumed
+  }
+
+  public override func candidates(_ sender: Any!) -> [Any]! {
+    _ = sender
+    return currentCandidates.map { NSAttributedString(string: $0) }
+  }
+
+  public override func candidateSelected(_ candidateString: NSAttributedString!) {
+    guard let candidateString = candidateString, let client = client() else { return }
+    let text = candidateString.string
+    currentPreedit = ""
+    currentCandidates = []
+    session?.reset()
+    client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+    client.setMarkedText(
+      "",
+      selectionRange: NSRange(location: 0, length: 0),
+      replacementRange: NSRange(location: NSNotFound, length: 0))
+    candidateWindow?.hide()
+  }
+
+  private func updateCursorRect(client: IMKTextInput) {
+    let range = client.selectedRange()
+    let rect = client.firstRect(forCharacterRange: range, actualRange: nil)
+    session?.setCursorRect(
+      x: Int(rect.origin.x), y: Int(rect.origin.y),
+      width: Int(rect.width), height: Int(rect.height))
+  }
+
+  private func apply(_ patch: ImePatch, client: IMKTextInput) {
+    if let commit = patch.commitText, !commit.isEmpty {
+      client.insertText(commit, replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+    if let preedit = patch.preeditText, !preedit.isEmpty {
+      currentPreedit = preedit
+      let attributed = NSMutableAttributedString(string: preedit)
+      attributed.addAttribute(
+        .underlineStyle,
+        value: NSUnderlineStyle.single.rawValue,
+        range: NSRange(location: 0, length: attributed.length))
+      let cursor = utf8ToUtf16Offset(preedit, patch.preeditCursorUtf8)
+      client.setMarkedText(
+        attributed,
+        selectionRange: NSRange(location: cursor, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    } else if !currentPreedit.isEmpty {
+      currentPreedit = ""
+      client.setMarkedText(
+        "",
+        selectionRange: NSRange(location: 0, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+    }
+    if patch.candidatesVisible && !patch.candidates.isEmpty {
+      currentCandidates = patch.candidates
+      if candidateWindow == nil {
+        candidateWindow = IMKCandidates(server: server(), panelType: 1)
+      }
+      candidateWindow?.update()
+      candidateWindow?.show(2)
+    } else {
+      currentCandidates = []
+      candidateWindow?.hide()
+    }
+  }
+}

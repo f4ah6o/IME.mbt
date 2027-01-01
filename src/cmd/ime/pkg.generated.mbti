@@ -1,0 +1,88 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/cmd/ime"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn chmod_exec(String) -> Bool
+
+pub fn cmd_install(Array[String]) -> Int32
+
+pub fn cmd_new(Array[String]) -> Int32
+
+pub fn cmd_package(Array[String]) -> Int32
+
+pub fn cmd_run(Array[String]) -> Int32
+
+pub fn cmd_test(Array[String]) -> Int32
+
+pub fn copy_file(String, String) -> Bool
+
+pub fn dir_exists(String) -> Bool
+
+pub fn ensure_dir(String) -> Bool
+
+pub fn env_or(String, String) -> String
+
+pub fn escape_moonbit_string(String) -> String
+
+pub fn file_exists(String) -> Bool
+
+pub fn generate_uuid(upper? : Bool, braces? : Bool) -> String
+
+pub fn home_dir() -> String
+
+pub fn is_tty() -> Bool
+
+pub fn list_dir(String) -> Array[String]
+
+pub fn pascal_case(String) -> String
+
+pub fn path_basename(String) -> String
+
+pub fn path_join(String, String) -> String
+
+pub fn path_parent(String) -> String
+
+pub fn platform_name() -> String
+
+pub fn read_text(String) -> String?
+
+pub fn run_command(String) -> Int32
+
+pub fn run_command_in(String, String) -> Int32
+
+pub fn shell_quote(String) -> String
+
+pub fn slugify(String) -> String
+
+pub fn write_text(String, String) -> Bool
+
+// Errors
+
+// Types and methods
+type CliEngine
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Manifest {
+  mut id : String
+  mut name : String
+  mut bundle_id : String
+  mut language : String
+  mut version : String
+  mut tsf_clsid : String
+  mut tsf_profile_guid : String
+  mut ui : String
+  mut description : String
+}
+pub fn Manifest::default() -> Self
+pub fn Manifest::from_dir(String) -> Self?
+pub fn Manifest::from_toml(String) -> Self
+pub fn Manifest::new_project(String) -> Self
+pub fn Manifest::to_toml(Self) -> String
+
+// Type aliases
+
+// Traits

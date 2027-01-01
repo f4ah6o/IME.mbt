@@ -1,0 +1,5 @@
+// Pure MoonBit GPUI-facing popup layout and rendering helpers.
+// No C stubs: available on every target.
+import {
+  "f4ah6o/ime",
+}

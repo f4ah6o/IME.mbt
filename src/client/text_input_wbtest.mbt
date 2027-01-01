@@ -1,0 +1,43 @@
+///|
+test "virtual text field commit and surrounding deletion" {
+  let field = VirtualTextField::new()
+  field.on_enter()
+  assert_true(field.is_active())
+  field.on_commit("ab")
+  field.on_preedit(@ime.Preedit::single("cd"))
+  assert_eq(field.buffer(), "ab")
+  assert_eq(field.cursor_char(), 2)
+  assert_eq(field.preedit().unwrap().plain_text(), "cd")
+  field.on_commit("cd")
+  assert_eq(field.buffer(), "abcd")
+  assert_eq(field.cursor_char(), 4)
+  assert_true(field.preedit() is None)
+  field.on_delete_surrounding(2, 0)
+  assert_eq(field.buffer(), "ab")
+  assert_eq(field.cursor_char(), 2)
+  field.on_delete_surrounding(1, 1)
+  assert_eq(field.buffer(), "a")
+  assert_eq(field.cursor_char(), 1)
+  field.on_leave()
+  assert_false(field.is_active())
+}
+
+///|
+test "virtual text field handles emoji scalars and cursor placement" {
+  let field = VirtualTextField::with_text("a\u{1F600}b", cursor=2)
+  field.on_delete_surrounding(1, 1)
+  assert_eq(field.buffer(), "a")
+  assert_eq(field.cursor_char(), 1)
+  field.on_commit("\u{20BB7}")
+  assert_eq(field.buffer(), "a\u{20BB7}")
+  assert_eq(field.cursor_char(), 2)
+  let st = field.surrounding_text()
+  assert_eq(st.cursor_char, 2)
+  assert_eq(st.cursor_utf8(), 5)
+  assert_eq(st.cursor_utf16(), 3)
+  field.set_cursor_rect(@ime.CursorRect::new(10, 20, 30, 40))
+  assert_eq(field.cursor_rect().width, 30)
+  field.on_preedit(@ime.Preedit::single("x"))
+  field.on_preedit_clear()
+  assert_true(field.preedit() is None)
+}

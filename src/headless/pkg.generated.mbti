@@ -1,0 +1,56 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/headless"
+
+import {
+  "f4ah6o/ime",
+  "f4ah6o/ime/client",
+  "f4ah6o/ime/protocol",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn parse_scenario_key(String) -> @ime.KeyEvent?
+
+pub fn[M : @ime.InputMethod] run_scenario_json(String, () -> M) -> ScenarioReport
+
+// Errors
+
+// Types and methods
+pub struct HeadlessHost[M] {
+  session : @ime.Session[M]
+  client : @client.VirtualTextField
+  patches : Array[@protocol.TurnPatch]
+  tickets : Array[@ime.AsyncTicket]
+}
+pub fn[M] HeadlessHost::apply_last_output(Self[M]) -> Unit
+pub fn[M] HeadlessHost::buffer(Self[M]) -> String
+pub fn[M] HeadlessHost::candidates(Self[M]) -> @ime.CandidateList?
+pub fn[M] HeadlessHost::client(Self[M]) -> @client.VirtualTextField
+pub fn[M] HeadlessHost::cursor_char(Self[M]) -> Int32
+pub fn[M : @ime.InputMethod] HeadlessHost::deliver_async(Self[M], @ime.AsyncTicket, String) -> @ime.AsyncResult
+pub fn[M : @ime.InputMethod] HeadlessHost::deliver_async_at(Self[M], Int32, String) -> @ime.AsyncResult?
+pub fn[M] HeadlessHost::last_patch(Self[M]) -> @protocol.TurnPatch?
+pub fn[M : @ime.InputMethod] HeadlessHost::new(M) -> Self[M]
+pub fn[M] HeadlessHost::patch_log(Self[M]) -> Array[@protocol.TurnPatch]
+pub fn[M] HeadlessHost::preedit(Self[M]) -> @ime.Preedit?
+pub fn[M : @ime.InputMethod] HeadlessHost::press_key(Self[M], @ime.Key) -> Unit
+pub fn[M : @ime.InputMethod] HeadlessHost::press_key_event(Self[M], @ime.KeyEvent) -> Unit
+pub fn[M] HeadlessHost::session(Self[M]) -> @ime.Session[M]
+pub fn[M] HeadlessHost::set_buffer(Self[M], String, cursor? : Int32) -> Unit
+pub fn[M] HeadlessHost::set_cursor_rect(Self[M], Int32, Int32, Int32, Int32) -> Unit
+pub fn[M] HeadlessHost::tickets(Self[M]) -> Array[@ime.AsyncTicket]
+pub fn[M : @ime.InputMethod] HeadlessHost::type_ascii(Self[M], String) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub(all) struct ScenarioReport {
+  name : String
+  passed : Bool
+  failures : Array[String]
+  steps_run : Int32
+}
+pub fn ScenarioReport::failed(String, String) -> Self
+pub fn ScenarioReport::summary(Self) -> String
+
+// Type aliases
+
+// Traits

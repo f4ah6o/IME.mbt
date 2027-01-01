@@ -1,0 +1,10 @@
+# Register the ime.mbt TSF input method. Run in an elevated PowerShell.
+# Generated from platforms/windows-tsf/install.ps1.in
+$ErrorActionPreference = 'Stop'
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$dll = Join-Path $here 'ime_mbt_tsf.dll'
+if (-not (Test-Path $dll)) { throw "ime_mbt_tsf.dll not found next to install.ps1" }
+regsvr32 /s $dll
+Write-Host 'Registered ime.mbt TSF text service.'
+Write-Host 'Add the input method from Settings > Time & language > Language & region,'
+Write-Host 'or switch with Win+Space after the language profile is installed.'
