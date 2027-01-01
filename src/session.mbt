@@ -53,7 +53,7 @@ pub struct SessionManager {
 ///|
 pub fn SessionManager::new() -> SessionManager {
   {
-    sessions: {},
+    sessions: Map::new(),
     next_session_id: 1UL,
     next_ticket_id: 1UL,
     active_session_id: None,

@@ -18,7 +18,7 @@ pub struct SkkIme {
 
 ///|
 pub fn SkkIme::new() -> SkkIme {
-  let dict : Map[String, Array[String]] = {}
+  let dict : Map[String, Array[String]] = Map::new()
   dict["kanji"] = ["漢字", "感じ", "幹事"]
   dict["nihon"] = ["日本", "二本"]
   dict["ime"] = ["入力メソッド", "IME"]

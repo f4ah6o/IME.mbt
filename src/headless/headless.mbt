@@ -28,8 +28,8 @@ pub fn[M : @ime.InputMethod] HeadlessHost::send_key(
   self : HeadlessHost[M],
   event : @ime.KeyEvent,
 ) -> @ime.TurnPatch {
-  self.manager.update_surrounding(self.session_id, self.field.surrounding_text())
-  self.manager.update_caret(self.session_id, self.field.caret_rect())
+  self.manager.update_surrounding(self.session_id, self.field.surrounding())
+  self.manager.update_caret(self.session_id, self.field.caret())
   let patch = self.manager.dispatch_key(self.ime, self.session_id, event)
   @client.apply_turn_patch(self.field, patch)
   match patch.pending_ticket {
@@ -140,7 +140,7 @@ pub fn[M : @ime.InputMethod] run_scenario_json(
   let steps_res : Array[ScenarioStepResult] = []
   let mut passed = 0
   let mut failed = 0
-  let parsed = try? @json.parse(json_str)
+  let parsed = try Ok(@json.parse(json_str)) catch { e => Err(e) }
   match parsed {
     Err(_) => {
       steps_res.push({

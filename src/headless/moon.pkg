@@ -1,4 +1,5 @@
 import {
+  "moonbitlang/core/json",
   "f4ah6o/ime",
   "f4ah6o/ime/client",
   "f4ah6o/ime/protocol",

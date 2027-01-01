@@ -20,7 +20,7 @@ test "protocol: turn_patch_to_json encodes commit, preedit, candidates, and tick
     delete_surrounding: Some({ before_utf16: 1, after_utf16: 0 }),
     pending_ticket: Some(ticket),
   }
-  let json = turn_patch_to_json(patch)
+  let json = @protocol.turn_patch_to_json(patch)
   assert_true(json.contains("\"consumed\":true"))
   assert_true(json.contains("\"commit_text\":\"あ\\\"い\""))
   assert_true(json.contains("\"text\":\"か\""))

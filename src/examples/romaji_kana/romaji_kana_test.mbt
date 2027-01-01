@@ -1,6 +1,6 @@
 ///|
 test "romaji_kana: converts nihongo and sokuon via HeadlessHost JSON scenario" {
-  let host = @headless.HeadlessHost::new(RomajiKanaIme::new())
+  let host = @headless.HeadlessHost::new(@romaji_kana.RomajiKanaIme::new())
   let scenario =
     #|[
     #|  {"op": "type", "value": "nihonngo"},

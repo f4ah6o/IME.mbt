@@ -79,6 +79,16 @@ pub fn VirtualTextField::set_caret(self : VirtualTextField, caret : @ime.CaretRe
 }
 
 ///|
+pub fn VirtualTextField::surrounding(self : VirtualTextField) -> @ime.SurroundingText {
+  { text: self.committed, cursor_utf16: self.cursor_utf16, anchor_utf16: self.cursor_utf16 }
+}
+
+///|
+pub fn VirtualTextField::caret(self : VirtualTextField) -> @ime.CaretRect {
+  self.caret
+}
+
+///|
 pub impl TextInputClient for VirtualTextField with commit_text(self, text) {
   let len = @encoding.utf16_len(self.committed)
   let pos = @encoding.clamp_utf16_to_scalar_boundary(self.committed, self.cursor_utf16)

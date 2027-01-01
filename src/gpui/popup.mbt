@@ -199,7 +199,7 @@ pub struct AsciiPopupRenderer {}
 
 ///|
 pub fn AsciiPopupRenderer::new() -> AsciiPopupRenderer {
-  {}
+  AsciiPopupRenderer::{}
 }
 
 ///|

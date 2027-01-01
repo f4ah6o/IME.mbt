@@ -42,7 +42,7 @@ impl @ime.InputMethod for EchoIme with on_async_response(_self, resp, _ctx) {
 
 ///|
 test "headless: JSON scenario runner executes type, key, and assertions" {
-  let host = HeadlessHost::new(EchoIme::{})
+  let host = @headless.HeadlessHost::new(EchoIme::{})
   let scenario =
     #|[
     #|  {"op": "type", "value": "hello"},
@@ -51,7 +51,7 @@ test "headless: JSON scenario runner executes type, key, and assertions" {
     #|  {"op": "assert_text", "value": "hello"},
     #|  {"op": "assert_preedit", "value": ""}
     #|]
-  let report = run_scenario_json(host, scenario)
+  let report = @headless.run_scenario_json(host, scenario)
   assert_true(report.is_ok())
   assert_eq(report.total, 5)
   assert_eq(report.passed, 5)

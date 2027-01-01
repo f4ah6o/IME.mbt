@@ -1,6 +1,6 @@
 ///|
 test "skk: modal henkan cycles candidates and commits selected kanji" {
-  let host = @headless.HeadlessHost::new(SkkIme::new())
+  let host = @headless.HeadlessHost::new(@skk.SkkIme::new())
   let scenario =
     #|[
     #|  {"op": "type", "value": "Kanji"},
