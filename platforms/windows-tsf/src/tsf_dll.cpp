@@ -160,11 +160,11 @@ STDMETHODIMP CImeTextService::QueryInterface(REFIID riid, void **ppv) {
 }
 
 STDMETHODIMP_(ULONG) CImeTextService::AddRef() {
-  return static_cast<ULONG>(InterlockedIncrement(&ref_count_));
+  return static_cast<ULONG>(ref_count_.fetch_add(1) + 1);
 }
 
 STDMETHODIMP_(ULONG) CImeTextService::Release() {
-  LONG c = InterlockedDecrement(&ref_count_);
+  LONG c = ref_count_.fetch_sub(1) - 1;
   if (c == 0) delete this;
   return static_cast<ULONG>(c);
 }
@@ -372,7 +372,7 @@ extern "C" HRESULT WINAPI DllRegisterServer() {
                                  IID_ITfInputProcessorProfileMgr, reinterpret_cast<void **>(&profile_mgr))) && profile_mgr) {
     profile_mgr->RegisterProfile(CLSID_ImeMbtTextService, 0x0411, GUID_ImeMbtProfile,
                                  kTextServiceDescription, static_cast<ULONG>(wcslen(kTextServiceDescription)),
-                                 module, static_cast<ULONG>(wcslen(module)), 0, nullptr, 0, 0, TRUE, 0);
+                                 module, static_cast<ULONG>(wcslen(module)), 0, nullptr, 0, TRUE, 0);
     profile_mgr->Release();
   }
   return S_OK;

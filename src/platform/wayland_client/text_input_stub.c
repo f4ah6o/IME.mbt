@@ -5,11 +5,7 @@
  * so the package builds without Wayland headers and reports unavailability at
  * runtime. Events are queued and polled by MoonBit with ti_next_event().
  */
-#include <dlfcn.h>
 #include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 
 #ifdef _WIN32
 int32_t ti_connect(void) { return 0; }
@@ -25,6 +21,11 @@ int32_t ti_event_u32(int32_t i) { (void)i; return 0; }
 int32_t ti_event_text_len(void) { return 0; }
 int32_t ti_event_text_byte(int32_t i) { (void)i; return 0; }
 #else
+
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 struct wl_interface;
 struct wl_message {

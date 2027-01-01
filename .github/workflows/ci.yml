@@ -90,9 +90,10 @@ jobs:
           set -euo pipefail
           ARCHIVE="$(find _build/native/release/build -name 'ffi.a' | head -n 1)"
           test -f "$ARCHIVE"
-          nm -g --defined-only "$ARCHIVE" | grep -q 'ime_mbt_engine_new'
-          nm -g --defined-only "$ARCHIVE" | grep -q 'ime_mbt_session_process_key'
-          nm -g --defined-only "$ARCHIVE" | grep -q 'ime_mbt_session_take_patch_json'
+          nm -g --defined-only "$ARCHIVE" > "$RUNNER_TEMP/ffi_nm.txt"
+          grep -q 'ime_mbt_engine_new' "$RUNNER_TEMP/ffi_nm.txt"
+          grep -q 'ime_mbt_session_process_key' "$RUNNER_TEMP/ffi_nm.txt"
+          grep -q 'ime_mbt_session_take_patch_json' "$RUNNER_TEMP/ffi_nm.txt"
       - name: Common C ABI test (ctest)
         run: sh tests/c_abi/run_c_abi_test.sh
       - name: Build Fcitx5 addon and verify exported factory symbol (nm)
@@ -109,7 +110,8 @@ jobs:
           cmake --build build/fcitx5 -j
           SO="build/fcitx5/libime_mbt_ime_mbt.so"
           test -f "$SO"
-          nm -D "$SO" | grep -q 'fcitx_addon_factory_instance'
+          nm -D "$SO" > "$RUNNER_TEMP/fcitx5_nm.txt"
+          grep -q 'fcitx_addon_factory_instance' "$RUNNER_TEMP/fcitx5_nm.txt"
       - name: CLI E2E (new -> test -> package -> install dry-run)
         run: |
           set -euo pipefail
@@ -139,8 +141,9 @@ jobs:
           moon build --target native --release
           ARCHIVE="$(find _build/native/release/build -name 'ffi.a' | head -n 1)"
           test -f "$ARCHIVE"
-          nm -gU "$ARCHIVE" | grep -q '_ime_mbt_session_process_key'
-          nm -gU "$ARCHIVE" | grep -q '_ime_mbt_session_take_patch_json'
+          nm -gU "$ARCHIVE" > "$RUNNER_TEMP/ffi_nm.txt"
+          grep -q '_ime_mbt_session_process_key' "$RUNNER_TEMP/ffi_nm.txt"
+          grep -q '_ime_mbt_session_take_patch_json' "$RUNNER_TEMP/ffi_nm.txt"
       - name: Common C ABI test
         run: sh tests/c_abi/run_c_abi_test.sh
       - name: Build InputMethodKit .app

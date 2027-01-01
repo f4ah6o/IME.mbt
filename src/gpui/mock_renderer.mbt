@@ -1,8 +1,8 @@
 ///|
 /// Abstraction for anything that can present a `CandidatePopupView`.
 /// `AsciiPopupRenderer` and `MockPopupRenderer` implement it for tests, and a
-/// future `gpui.mbt` `GpuiWindow` can implement it to push the laid-out scene
-/// to GPUI.
+/// future GPUI host window can implement it to push the laid-out scene to the
+/// renderer.
 pub(open) trait PopupRenderer {
   /// Render `view` and return a textual snapshot or status string. An empty
   /// string means there was nothing to draw.

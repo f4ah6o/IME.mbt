@@ -43,8 +43,8 @@ if [ -z "$FFI_ARCHIVE" ]; then
   FFI_ARCHIVE="$ROOT/_build/native/release/build/ffi/ffi.a"
 fi
 
-RUNTIME_OBJS=$(ls "$PROJECT/_build/native/release/build"/runtime-*.o \
-  "$ROOT/_build/native/release/build"/runtime-*.o 2>/dev/null | sort -u | tr '\n' ' ')
+# The ffi.a archive already bundles the MoonBit runtime objects; linking a
+# second copy of runtime-*.o would produce duplicate symbols on Linux ld.
 
 BUILD="$OUT/build"
 APP="$OUT/$NAME.app"
@@ -72,7 +72,6 @@ swiftc -O \
   "$SRC_DIR/Sources/main.swift" \
   "$BUILD/ime_mbt_host.o" \
   "$FFI_ARCHIVE" \
-  $RUNTIME_OBJS \
   -o "$APP/Contents/MacOS/$NAME"
 
 echo "Built $APP"

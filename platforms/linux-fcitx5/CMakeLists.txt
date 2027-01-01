@@ -61,11 +61,8 @@ if(IME_MBT_FFI_C AND IME_MBT_MOON_HOME)
     target_link_libraries(${ADDON_LIBRARY} PRIVATE "${IME_MBT_FFI_LIB}")
   endif()
 elseif(IME_MBT_FFI_LIB)
-  file(GLOB_RECURSE IME_MBT_RUNTIME_OBJS
-    "${IME_MBT_PROJECT}/_build/native/release/build/runtime-*.o"
-    "${IME_MBT_ROOT}/_build/native/release/build/runtime-*.o")
-  list(REMOVE_DUPLICATES IME_MBT_RUNTIME_OBJS)
-  target_link_libraries(${ADDON_LIBRARY} PRIVATE "${IME_MBT_FFI_LIB}" ${IME_MBT_RUNTIME_OBJS})
+  # ffi.a already bundles the MoonBit runtime objects.
+  target_link_libraries(${ADDON_LIBRARY} PRIVATE "${IME_MBT_FFI_LIB}")
 else()
   message(FATAL_ERROR "Pass -DIME_MBT_FFI_C=<ffi.c> with -DIME_MBT_MOON_HOME, or build ffi.a first (moon build --target native --release).")
 endif()

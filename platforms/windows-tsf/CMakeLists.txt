@@ -37,12 +37,7 @@ if(NOT FFI_ARCHIVE)
   message(FATAL_ERROR "MoonBit ffi archive not found. Run `moon build --target native --release` first.")
 endif()
 
-file(GLOB RUNTIME_OBJECTS
-  "${IME_MBT_PROJECT}/_build/native/release/build/runtime-*.obj"
-  "${IME_MBT_PROJECT}/_build/native/release/build/runtime-*.o"
-  "${IME_MBT_ROOT}/_build/native/release/build/runtime-*.obj"
-  "${IME_MBT_ROOT}/_build/native/release/build/runtime-*.o")
-list(REMOVE_DUPLICATES RUNTIME_OBJECTS)
+# ffi.lib already bundles the MoonBit runtime objects.
 
 add_library(ime_mbt_tsf SHARED
   src/tsf_dll.cpp
@@ -57,7 +52,6 @@ target_include_directories(ime_mbt_tsf PRIVATE
 target_compile_definitions(ime_mbt_tsf PRIVATE UNICODE _UNICODE NOMINMAX)
 target_link_libraries(ime_mbt_tsf PRIVATE
   "${FFI_ARCHIVE}"
-  ${RUNTIME_OBJECTS}
   advapi32 ole32 oleaut32 user32 shell32 uuid ws2_32 bcrypt)
 if(MSVC)
   target_compile_options(ime_mbt_tsf PRIVATE /utf-8 /EHsc)

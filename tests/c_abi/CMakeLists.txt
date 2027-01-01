@@ -14,9 +14,8 @@ if(NOT DEFINED MOON_HOME)
 endif()
 
 set(IME_MBT_BUILD_DIR "${IME_MBT_ROOT}/_build/native/release/build" CACHE PATH "MoonBit release build directory")
-file(GLOB RUNTIME_OBJECTS "${IME_MBT_BUILD_DIR}/runtime-*.o")
-if(NOT RUNTIME_OBJECTS)
-  message(FATAL_ERROR "MoonBit runtime objects not found in ${IME_MBT_BUILD_DIR}. Run `moon build --target native --release` first.")
+if(NOT EXISTS "${IME_MBT_BUILD_DIR}/ffi/ffi.a")
+  message(FATAL_ERROR "MoonBit ffi.a not found in ${IME_MBT_BUILD_DIR}/ffi. Run `moon build --target native --release` first.")
 endif()
 
 add_executable(test_c_abi
@@ -27,12 +26,13 @@ target_include_directories(test_c_abi PRIVATE
   "${MOON_HOME}/include")
 target_link_libraries(test_c_abi PRIVATE
   "${IME_MBT_BUILD_DIR}/ffi/ffi.a"
-  ${RUNTIME_OBJECTS}
   m
   pthread)
 
 if(APPLE)
   target_link_libraries(test_c_abi PRIVATE c)
+elseif(UNIX)
+  target_link_libraries(test_c_abi PRIVATE dl)
 endif()
 
 enable_testing()
