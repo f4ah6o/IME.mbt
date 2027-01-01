@@ -60,6 +60,8 @@ pub fn slugify(String) -> String
 
 pub fn write_text(String, String) -> Bool
 
+pub fn xml_escape(String) -> String
+
 // Errors
 
 // Types and methods

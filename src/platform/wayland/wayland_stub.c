@@ -64,8 +64,8 @@ static const struct wl_interface zwp_input_popup_surface_v2_interface;
 static const struct wl_interface *bind_types[4] = { 0, 0, 0, 0 };
 static const struct wl_interface *create_surface_types[1] = { &wl_surface_interface };
 static const struct wl_interface *get_input_method_types[2] = { 0, &zwp_input_method_v2_interface };
-static const struct wl_interface *grab_keyboard_types[2] = { 0, &zwp_input_method_keyboard_grab_v2_interface };
-static const struct wl_interface *popup_types[2] = { 0, &zwp_input_popup_surface_v2_interface };
+static const struct wl_interface *grab_keyboard_types[1] = { &zwp_input_method_keyboard_grab_v2_interface };
+static const struct wl_interface *popup_types[2] = { &zwp_input_popup_surface_v2_interface, &wl_surface_interface };
 static const struct wl_interface *create_vk_types[2] = { 0, &zwp_virtual_keyboard_v1_interface };
 
 static const struct wl_message registry_methods[] = {
@@ -115,21 +115,21 @@ static const struct wl_interface wl_seat_interface = {
 };
 
 static const struct wl_message im_manager_methods[] = {
-  { "destroy", "", no_types },
   { "get_input_method", "on", get_input_method_types },
+  { "destroy", "", no_types },
 };
 static const struct wl_interface zwp_input_method_manager_v2_interface = {
   "zwp_input_method_manager_v2", 1, 2, im_manager_methods, 0, 0
 };
 
 static const struct wl_message im_methods[] = {
-  { "destroy", "", no_types },
   { "commit_string", "s", no_types },
   { "set_preedit_string", "sii", no_types },
   { "delete_surrounding_text", "uu", no_types },
   { "commit", "u", no_types },
-  { "get_input_popup_surface", "on", popup_types },
-  { "grab_keyboard", "on", grab_keyboard_types },
+  { "get_input_popup_surface", "no", popup_types },
+  { "grab_keyboard", "n", grab_keyboard_types },
+  { "destroy", "", no_types },
 };
 static const struct wl_message im_events[] = {
   { "activate", "", no_types },
@@ -137,13 +137,11 @@ static const struct wl_message im_events[] = {
   { "surrounding_text", "suu", no_types },
   { "text_change_cause", "u", no_types },
   { "content_type", "uu", no_types },
-  { "done", "u", no_types },
+  { "done", "", no_types },
   { "unavailable", "", no_types },
-  { "impose_popup_surface", "o", no_types },
-  { "keyboard_grab_done", "i", no_types },
 };
 static const struct wl_interface zwp_input_method_v2_interface = {
-  "zwp_input_method_v2", 1, 7, im_methods, 9, im_events
+  "zwp_input_method_v2", 1, 7, im_methods, 7, im_events
 };
 
 static const struct wl_message grab_methods[] = {
@@ -403,28 +401,17 @@ static void im_content_type(void *data, struct wl_proxy *proxy, uint32_t hint, u
   push_event(5, hint, purpose, 0, 0, 0, 0);
 }
 
-static void im_done(void *data, struct wl_proxy *proxy, uint32_t serial) {
+static void im_done(void *data, struct wl_proxy *proxy) {
   (void)data;
   (void)proxy;
-  done_serial = serial;
+  /* The commit serial is the number of done events already received. */
+  done_serial++;
 }
 
 static void im_unavailable(void *data, struct wl_proxy *proxy) {
   (void)data;
   (void)proxy;
   push_event(7, 0, 0, 0, 0, 0, 0);
-}
-
-static void im_impose_popup(void *data, struct wl_proxy *proxy, struct wl_proxy *surface) {
-  (void)data;
-  (void)proxy;
-  (void)surface;
-}
-
-static void im_keyboard_grab_done(void *data, struct wl_proxy *proxy, int32_t keyboard) {
-  (void)data;
-  (void)proxy;
-  (void)keyboard;
 }
 
 static void (*im_listener_impl[])(void) = {
@@ -435,8 +422,6 @@ static void (*im_listener_impl[])(void) = {
   (void (*)(void))im_content_type,
   (void (*)(void))im_done,
   (void (*)(void))im_unavailable,
-  (void (*)(void))im_impose_popup,
-  (void (*)(void))im_keyboard_grab_done,
 };
 
 static void popup_rectangle(void *data, struct wl_proxy *proxy, int32_t x, int32_t y, int32_t width, int32_t height) {
@@ -533,15 +518,20 @@ int32_t wl_ime_connect(void) {
     fprintf(stderr, "ime.mbt/wayland: compositor lacks zwp_input_method_v2 / virtual-keyboard support\n");
     return 0;
   }
-  im = p_wl_proxy_marshal_flags(im_manager, 1, &zwp_input_method_v2_interface, 1, 0, seat, (void *)0);
+  // zwp_input_method_manager_v2 opcodes: get_input_method=0, destroy=1.
+  im = p_wl_proxy_marshal_flags(im_manager, 0, &zwp_input_method_v2_interface, 1, 0, seat, (void *)0);
   if (!im) return 0;
   p_wl_proxy_add_listener(im, im_listener_impl, 0);
-  grab = p_wl_proxy_marshal_flags(im, 6, &zwp_input_method_keyboard_grab_v2_interface, 1, 0, seat, (void *)0);
+  // zwp_input_method_v2: commit_string=0, set_preedit_string=1,
+  // delete_surrounding_text=2, commit=3, get_input_popup_surface=4,
+  // grab_keyboard=5 (new_id only), destroy=6.
+  grab = p_wl_proxy_marshal_flags(im, 5, &zwp_input_method_keyboard_grab_v2_interface, 1, 0, (void *)0);
   if (grab) p_wl_proxy_add_listener(grab, grab_listener_impl, 0);
   vk = p_wl_proxy_marshal_flags(vk_manager, 0, &zwp_virtual_keyboard_v1_interface, 1, 0, seat, (void *)0);
   wl_surface = p_wl_proxy_marshal_flags(compositor, 0, &wl_surface_interface, 1, 0, (void *)0);
   if (wl_surface) {
-    popup_surface = p_wl_proxy_marshal_flags(im, 5, &zwp_input_popup_surface_v2_interface, 1, 0, wl_surface, (void *)0);
+    // get_input_popup_surface has signature "no": new_id first, then wl_surface.
+    popup_surface = p_wl_proxy_marshal_flags(im, 4, &zwp_input_popup_surface_v2_interface, 1, 0, (void *)0, wl_surface);
     if (popup_surface) p_wl_proxy_add_listener(popup_surface, popup_listener_impl, 0);
   }
   if (p_wl_display_roundtrip(display) < 0) return 0;
@@ -611,25 +601,26 @@ int32_t wl_ime_is_active(void) { return active; }
 
 void wl_ime_set_preedit(const uint8_t *text, int32_t len, int32_t cursor_begin, int32_t cursor_end) {
   if (!im || !p_wl_proxy_marshal_flags) return;
+  (void)len;
   const char *s = text ? (const char *)text : "";
-  p_wl_proxy_marshal_flags(im, 2, (const struct wl_interface *)0, 1, 0, s, cursor_begin, cursor_end);
+  p_wl_proxy_marshal_flags(im, 1, (const struct wl_interface *)0, 1, 0, s, cursor_begin, cursor_end);
 }
 
 void wl_ime_commit_string(const uint8_t *text, int32_t len) {
   (void)len;
   if (!im || !p_wl_proxy_marshal_flags) return;
   const char *s = text ? (const char *)text : "";
-  p_wl_proxy_marshal_flags(im, 1, (const struct wl_interface *)0, 1, 0, s);
+  p_wl_proxy_marshal_flags(im, 0, (const struct wl_interface *)0, 1, 0, s);
 }
 
 void wl_ime_delete_surrounding(int32_t before_bytes, int32_t after_bytes) {
   if (!im || !p_wl_proxy_marshal_flags) return;
-  p_wl_proxy_marshal_flags(im, 3, (const struct wl_interface *)0, 1, 0, (uint32_t)before_bytes, (uint32_t)after_bytes);
+  p_wl_proxy_marshal_flags(im, 2, (const struct wl_interface *)0, 1, 0, (uint32_t)before_bytes, (uint32_t)after_bytes);
 }
 
 void wl_ime_commit(void) {
   if (!im || !p_wl_proxy_marshal_flags) return;
-  p_wl_proxy_marshal_flags(im, 4, (const struct wl_interface *)0, 1, 0, done_serial);
+  p_wl_proxy_marshal_flags(im, 3, (const struct wl_interface *)0, 1, 0, done_serial);
   if (p_wl_display_flush && display) p_wl_display_flush(display);
 }
 

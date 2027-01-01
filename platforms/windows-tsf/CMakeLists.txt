@@ -22,10 +22,18 @@ if(NOT DEFINED MOON_HOME)
 endif()
 
 set(FFI_ARCHIVE "")
+set(PROJECT_MODULE "")
+if(EXISTS "${IME_MBT_PROJECT}/moon.mod")
+  file(READ "${IME_MBT_PROJECT}/moon.mod" MOON_MOD_CONTENT)
+  string(REGEX MATCH "name *= *\"([^\"]+)\"" _ "${MOON_MOD_CONTENT}")
+  set(PROJECT_MODULE "${CMAKE_MATCH_1}")
+endif()
 foreach(candidate
+  "${IME_MBT_PROJECT}/_build/native/release/build/${PROJECT_MODULE}/ffi/ffi.lib"
   "${IME_MBT_PROJECT}/_build/native/release/build/ffi/ffi.lib"
   "${IME_MBT_PROJECT}/_build/native/release/build/f4ah6o/ime/ffi/ffi.lib"
   "${IME_MBT_ROOT}/_build/native/release/build/ffi/ffi.lib"
+  "${IME_MBT_PROJECT}/_build/native/release/build/${PROJECT_MODULE}/ffi/ffi.a"
   "${IME_MBT_PROJECT}/_build/native/release/build/ffi/ffi.a"
   "${IME_MBT_ROOT}/_build/native/release/build/ffi/ffi.a")
   if(EXISTS "${candidate}")

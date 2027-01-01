@@ -48,13 +48,18 @@ extern "C" fn ibus_ime_update_preedit(
 ) -> Unit = "ibus_ime_update_preedit"
 
 ///|
-#borrow(text)
-extern "C" fn ibus_ime_update_candidates(
-  text : Bytes,
-  len : Int32,
-  selected : Int32,
+extern "C" fn ibus_ime_lookup_begin(
+  page_size : Int32,
+  cursor_pos : Int32,
   visible : Int32,
-) -> Unit = "ibus_ime_update_candidates"
+) -> Unit = "ibus_ime_lookup_begin"
+
+///|
+#borrow(text)
+extern "C" fn ibus_ime_lookup_append(text : Bytes, len : Int32) -> Unit = "ibus_ime_lookup_append"
+
+///|
+extern "C" fn ibus_ime_lookup_end() -> Unit = "ibus_ime_lookup_end"
 
 ///|
 fn ibus_utf8_cstr(text : String) -> Bytes {
@@ -122,22 +127,22 @@ fn ibus_flush_turn(session : @ime.Session[@romaji.RomajiIME]) -> Unit {
       }
       match patch.candidates {
         Some(list) => {
-          let texts : Array[String] = []
-          for item in list.items {
-            texts.push(item.text)
-          }
-          let joined = texts.join("|")
-          let bytes = ibus_utf8_cstr(joined)
-          ibus_ime_update_candidates(
-            bytes,
-            @encoding.utf8_length(joined),
-            list.selected,
+          let page_size = list.page_size
+          let cursor_pos = list.selected - list.current_page() * page_size
+          ibus_ime_lookup_begin(
+            page_size,
+            cursor_pos,
             if list.visible {
               1
             } else {
               0
             },
           )
+          for item in list.items {
+            let bytes = ibus_utf8_cstr(item.text)
+            ibus_ime_lookup_append(bytes, @encoding.utf8_length(item.text))
+          }
+          ibus_ime_lookup_end()
         }
         None => ibus_ime_hide_candidates()
       }
@@ -176,17 +181,24 @@ fn main {
     } else {
       match kind {
         1 => {
-          let event = @ime.KeyEvent::from_xkb(
-            ibus_ime_event_u32(0).reinterpret_as_uint(),
-            modifiers=ibus_modifiers(ibus_ime_event_u32(2)),
-            raw_keycode=ibus_ime_event_u32(1).reinterpret_as_uint(),
-          )
-          let consumed = match session.handle_key(event) {
-            @ime.KeyAction::Consumed => 1
-            @ime.KeyAction::Forward => 0
+          let state = ibus_ime_event_u32(2)
+          // IBus sends both press and release events. IBUS_RELEASE_MASK is
+          // bit 30; releases must never reach the engine or keys double-fire.
+          if (state & 0x40000000) != 0 {
+            ibus_ime_reply_key(0)
+          } else {
+            let event = @ime.KeyEvent::from_xkb(
+              ibus_ime_event_u32(0).reinterpret_as_uint(),
+              modifiers=ibus_modifiers(state),
+              raw_keycode=ibus_ime_event_u32(1).reinterpret_as_uint(),
+            )
+            let consumed = match session.handle_key(event) {
+              @ime.KeyAction::Consumed => 1
+              @ime.KeyAction::Forward => 0
+            }
+            ibus_ime_reply_key(consumed)
+            ibus_flush_turn(session)
           }
-          ibus_ime_reply_key(consumed)
-          ibus_flush_turn(session)
         }
         2 => {
           session.activate()

@@ -69,15 +69,22 @@ public class ImeMbtController: IMKInputController {
   public override func candidateSelected(_ candidateString: NSAttributedString!) {
     guard let candidateString = candidateString, let client = client() else { return }
     let text = candidateString.string
-    currentPreedit = ""
-    currentCandidates = []
-    session?.reset()
-    client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
-    client.setMarkedText(
-      "",
-      selectionRange: NSRange(location: 0, length: 0),
-      replacementRange: NSRange(location: NSNotFound, length: 0))
-    candidateWindow?.hide()
+    if let session = session, let index = currentCandidates.firstIndex(of: text) {
+      // Route mouse clicks through the engine so on_candidate_select runs.
+      session.selectCandidate(index)
+      let patch = session.takePatch()
+      apply(patch, client: client)
+    } else {
+      currentPreedit = ""
+      currentCandidates = []
+      session?.reset()
+      client.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+      client.setMarkedText(
+        "",
+        selectionRange: NSRange(location: 0, length: 0),
+        replacementRange: NSRange(location: NSNotFound, length: 0))
+      candidateWindow?.hide()
+    }
   }
 
   private func updateCursorRect(client: IMKTextInput) {

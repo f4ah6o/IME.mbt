@@ -11,23 +11,29 @@ fn auto_target() -> String {
 ///|
 fn ibus_component_xml(manifest : Manifest) -> String {
   let binary = "ime-mbt-" + manifest.id
+  let name = xml_escape(manifest.name)
+  let description = xml_escape(manifest.description)
+  let id = xml_escape(manifest.id)
+  let version = xml_escape(manifest.version)
+  let language = xml_escape(manifest.language)
+  let binary_xml = xml_escape(binary)
   [
     "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
     "<component>",
-    "  <name>\{manifest.name}</name>",
-    "  <description>\{manifest.description}</description>",
-    "  <exec>\{binary} --ibus</exec>",
-    "  <version>\{manifest.version}</version>",
+    "  <name>\{name}</name>",
+    "  <description>\{description}</description>",
+    "  <exec>\{binary_xml} --ibus</exec>",
+    "  <version>\{version}</version>",
     "  <author>f4ah6o</author>",
     "  <license>MIT OR Apache-2.0</license>",
     "  <homepage>https://github.com/f4ah6o/IME.mbt</homepage>",
-    "  <textdomain>\{binary}</textdomain>",
+    "  <textdomain>\{binary_xml}</textdomain>",
     "  <input-method>",
-    "    <name>\{manifest.id}</name>",
-    "    <language>\{manifest.language}</language>",
+    "    <name>\{id}</name>",
+    "    <language>\{language}</language>",
     "    <layout>us</layout>",
-    "    <longname>\{manifest.name}</longname>",
-    "    <description>\{manifest.description}</description>",
+    "    <longname>\{name}</longname>",
+    "    <description>\{description}</description>",
     "    <rank>1</rank>",
     "  </input-method>",
     "</component>",
@@ -56,32 +62,36 @@ fn fcitx5_addon_conf(manifest : Manifest) -> String {
 
 ///|
 fn macos_info_plist(manifest : Manifest) -> String {
+  let bundle_id = xml_escape(manifest.bundle_id)
+  let name = xml_escape(manifest.name)
+  let version = xml_escape(manifest.version)
+  let language = xml_escape(manifest.language)
   [
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
     "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">",
     "<plist version=\"1.0\">",
     "<dict>",
-    "  <key>CFBundleIdentifier</key><string>\{manifest.bundle_id}</string>",
-    "  <key>CFBundleName</key><string>\{manifest.name}</string>",
-    "  <key>CFBundleDisplayName</key><string>\{manifest.name}</string>",
-    "  <key>CFBundleExecutable</key><string>\{manifest.name}</string>",
-    "  <key>CFBundleVersion</key><string>\{manifest.version}</string>",
-    "  <key>CFBundleShortVersionString</key><string>\{manifest.version}</string>",
+    "  <key>CFBundleIdentifier</key><string>\{bundle_id}</string>",
+    "  <key>CFBundleName</key><string>\{name}</string>",
+    "  <key>CFBundleDisplayName</key><string>\{name}</string>",
+    "  <key>CFBundleExecutable</key><string>\{name}</string>",
+    "  <key>CFBundleVersion</key><string>\{version}</string>",
+    "  <key>CFBundleShortVersionString</key><string>\{version}</string>",
     "  <key>CFBundlePackageType</key><string>APPL</string>",
     "  <key>LSBackgroundOnly</key><true/>",
-    "  <key>InputMethodConnectionName</key><string>\{manifest.bundle_id}.Connection</string>",
+    "  <key>InputMethodConnectionName</key><string>\{bundle_id}.Connection</string>",
     "  <key>InputMethodServerControllerClass</key><string>ImeMbtController</string>",
-    "  <key>TISInputSourceID</key><string>\{manifest.bundle_id}</string>",
-    "  <key>TISIntendedLanguage</key><string>\{manifest.language}</string>",
+    "  <key>TISInputSourceID</key><string>\{bundle_id}</string>",
+    "  <key>TISIntendedLanguage</key><string>\{language}</string>",
     "  <key>ComponentInputModeDict</key>",
     "  <dict>",
     "    <key>tsInputModeListKey</key>",
     "    <dict>",
     "      <key>com.f4ah6o.ime.mbt.mode</key>",
     "      <dict>",
-    "        <key>TISInputSourceID</key><string>\{manifest.bundle_id}.mode</string>",
+    "        <key>TISInputSourceID</key><string>\{bundle_id}.mode</string>",
     "        <key>TISInputModeClass</key><string>ImeMbtController</string>",
-    "        <key>TISInputModeLanguage</key><string>\{manifest.language}</string>",
+    "        <key>TISInputModeLanguage</key><string>\{language}</string>",
     "      </dict>",
     "    </dict>",
     "  </dict>",

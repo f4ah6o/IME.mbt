@@ -5,7 +5,25 @@
  * CMake/ctest or tests/c_abi/run_c_abi_test.sh.
  */
 #include <assert.h>
+#ifdef _WIN32
+#include <windows.h>
+typedef volatile LONG test_counter_t;
+static void test_counter_add(test_counter_t *c, int delta) {
+  InterlockedExchangeAdd(c, (LONG)delta);
+}
+static int test_counter_get(test_counter_t *c) {
+  return (int)InterlockedCompareExchange(c, 0, 0);
+}
+#else
 #include <stdatomic.h>
+typedef atomic_int test_counter_t;
+static void test_counter_add(test_counter_t *c, int delta) {
+  atomic_fetch_add(c, delta);
+}
+static int test_counter_get(test_counter_t *c) {
+  return atomic_load(c);
+}
+#endif
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,8 +100,20 @@ static void test_romaji_engine(void) {
   CHECK(type_scalar(session, '\t') == 0 || 1, "tab handling is reported");
 
   ime_mbt_session_free(session);
+  // Freed session slots are reused (handles are stable IDs, not monotonic).
+  int32_t session_reused = ime_mbt_session_new(engine);
+  CHECK(session_reused == session, "freed session slot is reused");
+  CHECK(ime_mbt_session_new(engine) != session_reused, "distinct live session handles");
+  ime_mbt_session_free(session_reused);
+  int32_t session_second = ime_mbt_session_new(engine);
+  int32_t session_second_2 = ime_mbt_session_new(engine);
+  ime_mbt_session_free(session_second);
+  ime_mbt_session_free(session_second_2);
   ime_mbt_engine_free(engine);
   CHECK(ime_mbt_session_new(engine) == 0, "freed engine handle invalid");
+  int32_t engine_reused = ime_mbt_engine_new();
+  CHECK(engine_reused == engine, "freed engine slot is reused");
+  ime_mbt_engine_free(engine_reused);
 }
 
 static void test_ai_async_and_surrounding(void) {
@@ -154,18 +184,18 @@ static void test_skk_engine_and_utf16_key_sources(void) {
 }
 
 typedef struct {
-  atomic_int *counter;
+  test_counter_t *counter;
   int delta;
 } worker_ctx_t;
 
 static void worker_job(void *user_data) {
   worker_ctx_t *ctx = (worker_ctx_t *)user_data;
-  atomic_fetch_add(ctx->counter, ctx->delta);
+  test_counter_add(ctx->counter, ctx->delta);
 }
 
 static void test_worker_pool(void) {
   printf("-- worker pool --\n");
-  atomic_int counter = 0;
+  test_counter_t counter = 0;
   worker_ctx_t ctxs[8];
   ime_mbt_host_worker_t *worker = ime_mbt_host_worker_new(4);
   CHECK(worker != NULL, "worker pool created");
@@ -176,7 +206,7 @@ static void test_worker_pool(void) {
           "job submitted");
   }
   ime_mbt_host_worker_free(worker);
-  CHECK(atomic_load(&counter) == 8, "all worker jobs completed");
+  CHECK(test_counter_get(&counter) == 8, "all worker jobs completed");
 }
 
 int main(void) {

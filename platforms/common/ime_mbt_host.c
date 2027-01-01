@@ -13,20 +13,34 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int g_ime_mbt_host_initialized = 0;
-
-int ime_mbt_host_init(void) {
-  if (!g_ime_mbt_host_initialized) {
-    moonbit_init();
-    g_ime_mbt_host_initialized = 1;
-  }
-  return 1;
-}
-
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <pthread.h>
+#endif
+
+#ifdef _WIN32
+static INIT_ONCE g_ime_mbt_host_once = INIT_ONCE_STATIC_INIT;
+static BOOL CALLBACK ime_mbt_host_init_once(PINIT_ONCE once, PVOID param, PVOID *context) {
+  (void)once;
+  (void)param;
+  (void)context;
+  moonbit_init();
+  return TRUE;
+}
+int ime_mbt_host_init(void) {
+  InitOnceExecuteOnce(&g_ime_mbt_host_once, ime_mbt_host_init_once, NULL, NULL);
+  return 1;
+}
+#else
+static pthread_once_t g_ime_mbt_host_once = PTHREAD_ONCE_INIT;
+static void ime_mbt_host_init_once(void) {
+  moonbit_init();
+}
+int ime_mbt_host_init(void) {
+  pthread_once(&g_ime_mbt_host_once, ime_mbt_host_init_once);
+  return 1;
+}
 #endif
 
 ime_mbt_bytes_t ime_mbt_host_bytes_from_utf8(const char *utf8, int32_t len) {
