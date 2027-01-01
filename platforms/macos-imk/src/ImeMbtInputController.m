@@ -107,14 +107,8 @@ static int32_t ime_mbt_first_scalar(NSString *text) {
   if (n <= 0) {
     return NO;
   }
-  NSString *json = [[NSString alloc] initWithBytes:buf
-                                            length:(NSUInteger)n
-                                          encoding:NSUTF8StringEncoding];
-  if (json == nil) {
-    return NO;
-  }
 
-  NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+  NSData *data = [NSData dataWithBytes:buf length:(NSUInteger)n];
   NSDictionary *dict = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
   if (![dict isKindOfClass:[NSDictionary class]]) {
     return NO;
@@ -190,16 +184,17 @@ static int32_t ime_mbt_first_scalar(NSString *text) {
                                 payload:(NSString *)payload
                                  client:(id<IMKTextInput>)client {
   uint64_t sid = self.sessionId;
+  NSString *copiedPayload = [payload copy] ?: @"";
   __weak typeof(self) weakSelf = self;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-    NSString *candidate = payload.length > 0 ? payload : @"";
-    const char *utf8 = candidate.UTF8String;
+    NSString *candidate = copiedPayload.length > 0 ? copiedPayload : @"";
     /* Hop back onto the main UI queue (DispatchQueue.main.async equivalent) before touching IMKTextInput or MoonBit runtime. */
     dispatch_async(dispatch_get_main_queue(), ^{
       __strong typeof(weakSelf) strongSelf = weakSelf;
       if (strongSelf == nil || strongSelf.sessionId != sid) {
         return;
       }
+      const char *utf8 = candidate.UTF8String;
       int32_t len = ime_mbt_host_dispatch_async(sid, ticketId, generation, utf8 != NULL ? utf8 : "");
       if (len <= 0) {
         return;

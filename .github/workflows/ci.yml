@@ -159,6 +159,8 @@ jobs:
       - name: Build foreign_library (src/ffi) and verify C ABI on macOS
         run: |
           set -euo pipefail
+          EXPECTED="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          moonc -v | grep -F "${EXPECTED}"
           moon build --target native --release src/ffi
           FFI_ARCHIVE="$(find _build/native/release/build -name '*.a' | head -n 1)"
           echo "Found macOS FFI archive: ${FFI_ARCHIVE}"
@@ -202,6 +204,10 @@ jobs:
       - name: Build foreign_library (src/ffi) on Windows
         run: |
           $ErrorActionPreference = "Stop"
+          $expected = ((Get-Content .tool-versions | Where-Object { $_ -match '^moonbit ' } | Select-Object -First 1).Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)[1]).Trim()
+          $mooncVer = (& moonc -v | Out-String)
+          Write-Host $mooncVer
+          if ($mooncVer -notmatch [regex]::Escape($expected)) { throw "moonc version mismatch: expected $expected" }
           moon version --all
           moon build --target native --release src/ffi
           $lib = Get-ChildItem -Path "_build\native\release\build" -Recurse -Filter "*.lib" | Select-Object -First 1

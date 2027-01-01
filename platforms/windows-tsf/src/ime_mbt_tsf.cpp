@@ -271,6 +271,11 @@ class ImeMbtTextService final : public ITfTextInputProcessor, public ITfKeyEvent
 
   void destroy_sta_window() {
     if (msg_hwnd_ != nullptr) {
+      MSG msg{};
+      while (PeekMessageW(&msg, msg_hwnd_, WM_IME_MBT_ASYNC_RESULT, WM_IME_MBT_ASYNC_RESULT, PM_REMOVE)) {
+        auto *payload = reinterpret_cast<AsyncPayload *>(msg.lParam);
+        delete payload;
+      }
       DestroyWindow(msg_hwnd_);
       msg_hwnd_ = nullptr;
     }
@@ -369,8 +374,12 @@ STDAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv) {
 
 STDAPI DllRegisterServer(void) {
   wchar_t module_path[MAX_PATH];
-  if (GetModuleFileNameW(g_hInstance, module_path, MAX_PATH) == 0) {
+  DWORD path_len = GetModuleFileNameW(g_hInstance, module_path, MAX_PATH);
+  if (path_len == 0) {
     return HRESULT_FROM_WIN32(GetLastError());
+  }
+  if (path_len >= MAX_PATH) {
+    return HRESULT_FROM_WIN32(ERROR_INSUFFICIENT_BUFFER);
   }
   const wchar_t *clsid_key = L"CLSID\\{4A2D8C10-5B3E-4F71-9E12-6C8A0F3B9101}\\InprocServer32";
   HKEY hKey = nullptr;
@@ -378,15 +387,19 @@ STDAPI DllRegisterServer(void) {
   if (status != ERROR_SUCCESS) {
     return HRESULT_FROM_WIN32(status);
   }
-  RegSetValueExW(
+  status = RegSetValueExW(
       hKey,
       nullptr,
       0,
       REG_SZ,
       reinterpret_cast<const BYTE *>(module_path),
       static_cast<DWORD>((wcslen(module_path) + 1) * sizeof(wchar_t)));
+  if (status != ERROR_SUCCESS) {
+    RegCloseKey(hKey);
+    return HRESULT_FROM_WIN32(status);
+  }
   const wchar_t *threading = L"Apartment";
-  RegSetValueExW(
+  status = RegSetValueExW(
       hKey,
       L"ThreadingModel",
       0,
@@ -394,11 +407,17 @@ STDAPI DllRegisterServer(void) {
       reinterpret_cast<const BYTE *>(threading),
       static_cast<DWORD>((wcslen(threading) + 1) * sizeof(wchar_t)));
   RegCloseKey(hKey);
+  if (status != ERROR_SUCCESS) {
+    return HRESULT_FROM_WIN32(status);
+  }
   (void)GUID_ImeMbtProfile;
   return S_OK;
 }
 
 STDAPI DllUnregisterServer(void) {
-  RegDeleteTreeW(HKEY_CLASSES_ROOT, L"CLSID\\{4A2D8C10-5B3E-4F71-9E12-6C8A0F3B9101}");
+  LONG status = RegDeleteTreeW(HKEY_CLASSES_ROOT, L"CLSID\\{4A2D8C10-5B3E-4F71-9E12-6C8A0F3B9101}");
+  if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) {
+    return HRESULT_FROM_WIN32(status);
+  }
   return S_OK;
 }
