@@ -1,0 +1,64 @@
+name: IME.mbt CI
+
+on:
+  push:
+    branches: [ main, "gemini/**" ]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  pure-core:
+    name: pure-core (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ native, wasm-gc, js ]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit from .tool-versions
+        run: |
+          set -euo pipefail
+          VERSION="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          echo "Installing MoonBit ${VERSION}"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "${VERSION}"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Verify toolchain version matches .tool-versions
+        run: |
+          set -euo pipefail
+          EXPECTED="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          moonc -v
+          moon version --all
+          moonc -v | grep -F "${EXPECTED}"
+
+      - name: Verify Pure MoonBit core boundary (zero C stubs, OS headers, or gpui.mbt deps)
+        run: |
+          set -euo pipefail
+          PURE_DIRS="src/encoding src/protocol src/client src/headless src/gpui src/examples"
+          for d in $PURE_DIRS; do
+            if find "$d" -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.m' -o -name '*.mm' \) | grep -q .; then
+              echo "Pure core boundary violated: native source found in $d" >&2
+              exit 1
+            fi
+          done
+          if grep -rn "native-stub\|gpui\.mbt\|gpui-mbt" moon.mod src/moon.pkg src/encoding src/protocol src/client src/headless src/gpui src/examples; then
+            echo "Pure core boundary violated: forbidden dependency or stub reference" >&2
+            exit 1
+          fi
+
+      - name: moon check --deny-warn (${{ matrix.target }})
+        run: |
+          set -euo pipefail
+          moon check --deny-warn --target "${{ matrix.target }}"
+
+      - name: moon test (${{ matrix.target }})
+        run: |
+          set -euo pipefail
+          moon test -v --target "${{ matrix.target }}"
