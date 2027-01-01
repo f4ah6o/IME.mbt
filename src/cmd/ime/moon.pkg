@@ -1,5 +1,5 @@
 import {
-  "moonbitlang/core/sys",
+  "moonbitlang/core/env",
   "f4ah6o/ime",
   "f4ah6o/ime/encoding",
   "f4ah6o/ime/headless",

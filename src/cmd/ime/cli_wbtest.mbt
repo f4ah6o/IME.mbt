@@ -12,7 +12,7 @@ test "cmd/ime: parse_ime_toml round-trips manifest fields and targets" {
     #|ibus = true
     #|fcitx5 = false
     #|
-  let cfg = @ime.parse_ime_toml(toml)
+  let cfg = parse_ime_toml(toml)
   assert_eq(cfg.name, "my-ime")
   assert_eq(cfg.display_name, "My IME")
   assert_eq(cfg.version, "0.2.0")

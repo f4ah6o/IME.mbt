@@ -83,3 +83,7 @@ int32_t ime_cli_read_file_byte(int32_t index) {
   if (g_read_buf == NULL || index < 0 || index >= g_read_len) return -1;
   return (int32_t)g_read_buf[index];
 }
+
+void ime_cli_exit(int32_t code) {
+  exit(code);
+}

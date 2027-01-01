@@ -14,6 +14,9 @@ extern "C" fn c_read_file_load(path : Bytes) -> Int = "ime_cli_read_file_load"
 extern "C" fn c_read_file_byte(index : Int) -> Int = "ime_cli_read_file_byte"
 
 ///|
+extern "C" fn c_exit(code : Int) -> Unit = "ime_cli_exit"
+
+///|
 fn to_c_string(s : String) -> Bytes {
   let utf8 = @encoding.string_to_utf8_bytes(s)
   let arr : Array[Byte] = []
@@ -198,10 +201,10 @@ fn print_usage() -> Unit {
 
 ///|
 fn main {
-  let args = @sys.get_cli_args()
+  let args = @env.args()
   if args.length() < 2 {
     print_usage()
-    @sys.exit(1)
+    c_exit(1)
   }
   let sub = args[1]
   let code = match sub {
@@ -276,6 +279,6 @@ fn main {
     }
   }
   if code != 0 {
-    @sys.exit(code)
+    c_exit(code)
   }
 }
