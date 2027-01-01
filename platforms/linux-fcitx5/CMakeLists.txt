@@ -25,7 +25,14 @@ find_package(Fcitx5Core REQUIRED)
 
 # Resolve the FFI archive if the caller did not pass one explicitly.
 if(NOT IME_MBT_FFI_LIB)
+  set(PROJECT_MODULE "")
+  if(EXISTS "${IME_MBT_PROJECT}/moon.mod")
+    file(READ "${IME_MBT_PROJECT}/moon.mod" MOON_MOD_CONTENT)
+    string(REGEX MATCH "name *= *\"([^\"]+)\"" _ "${MOON_MOD_CONTENT}")
+    set(PROJECT_MODULE "${CMAKE_MATCH_1}")
+  endif()
   foreach(candidate
+    "${IME_MBT_PROJECT}/_build/native/release/build/${PROJECT_MODULE}/ffi/ffi.a"
     "${IME_MBT_PROJECT}/_build/native/release/build/ffi/ffi.a"
     "${IME_MBT_PROJECT}/_build/native/release/build/f4ah6o/ime/ffi/ffi.a"
     "${IME_MBT_ROOT}/_build/native/release/build/ffi/ffi.a")
@@ -34,6 +41,14 @@ if(NOT IME_MBT_FFI_LIB)
       break()
     endif()
   endforeach()
+endif()
+# Prefer compiling the generated ffi.c together with the MoonBit runtime C
+# sources for a position-independent shared module when available.
+if(IME_MBT_FFI_LIB AND NOT IME_MBT_FFI_C)
+  get_filename_component(FFI_DIR "${IME_MBT_FFI_LIB}" DIRECTORY)
+  if(EXISTS "${FFI_DIR}/ffi.c")
+    set(IME_MBT_FFI_C "${FFI_DIR}/ffi.c")
+  endif()
 endif()
 
 string(REPLACE "-" "_" LIB_SUFFIX "${IME_MBT_ID}")

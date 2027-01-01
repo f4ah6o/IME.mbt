@@ -1,3 +1,5 @@
+#include <initguid.h>
+#include <msctf.h>
 #include "tsf_dll.h"
 
 #include <cstdio>
@@ -71,6 +73,27 @@ bool ExtractString(const std::string &json, const char *key, std::string *out) {
   return true;
 }
 
+bool ExtractInt(const std::string &json, const char *key, int *out) {
+  std::string needle = std::string("\"") + key + "\":";
+  size_t p = json.find(needle);
+  if (p == std::string::npos) return false;
+  p += needle.size();
+  while (p < json.size() && (json[p] == ' ' || json[p] == '\t')) p++;
+  if (p >= json.size()) return false;
+  bool neg = false;
+  if (json[p] == '-') { neg = true; p++; }
+  int value = 0;
+  bool any = false;
+  while (p < json.size() && json[p] >= '0' && json[p] <= '9') {
+    value = value * 10 + (json[p] - '0');
+    p++;
+    any = true;
+  }
+  if (!any) return false;
+  *out = neg ? -value : value;
+  return true;
+}
+
 UINT CarbonModifiersFromKeyState(const BYTE keyboard_state[256]) {
   UINT mods = 0;
   if (keyboard_state[VK_SHIFT] & 0x80) mods |= IME_MBT_MOD_SHIFT;
@@ -124,6 +147,7 @@ class ClassFactory : public IClassFactory {
 }  // namespace
 
 CImeTextService::CImeTextService() {
+  InterlockedIncrement(&g_objectCount);
   ime_mbt_host_init();
   engine_id_ = ime_mbt_engine_new();
   session_id_ = engine_id_ > 0 ? ime_mbt_session_new(engine_id_) : 0;
@@ -140,6 +164,7 @@ CImeTextService::~CImeTextService() {
   if (session_id_ > 0) ime_mbt_session_free(session_id_);
   if (engine_id_ > 0) ime_mbt_engine_free(engine_id_);
   if (hwnd_) DestroyWindow(hwnd_);
+  InterlockedDecrement(&g_objectCount);
 }
 
 STDMETHODIMP CImeTextService::QueryInterface(REFIID riid, void **ppv) {
@@ -256,7 +281,9 @@ STDMETHODIMP CImeTextService::OnKeyDown(ITfContext *pic, WPARAM wParam, LPARAM l
   BYTE keyboard_state[256];
   GetKeyboardState(keyboard_state);
   wchar_t chars[4];
-  int char_count = ToUnicodeEx(vk, static_cast<UINT>((lParam >> 16) & 0xFF), keyboard_state, chars, 4, 0, GetKeyboardLayout(0));
+  // Flag 0x4 (WIN32 ToUnicodeEx "do not modify keyboard state") keeps dead-key
+  // state intact for the application while we translate the VK.
+  int char_count = ToUnicodeEx(vk, static_cast<UINT>((lParam >> 16) & 0xFF), keyboard_state, chars, 4, 0x4, GetKeyboardLayout(0));
   uint32_t scalar = (char_count > 0 && chars[0] != 0) ? static_cast<uint32_t>(chars[0]) : 0;
   int consumed = ime_mbt_session_process_key(session_id_, IME_MBT_KEY_WIN32_VK, vk, 0, scalar, mods, IME_MBT_PHASE_PRESS);
   if (consumed) {
@@ -304,6 +331,10 @@ void CImeTextService::ApplyPatch(ITfContext *context) {
     }
   }
   edit.has_preedit = edit.has_preedit || (preedit_pos != std::string::npos && patch.find("\"preedit\":null", preedit_pos) == std::string::npos);
+  int preedit_cursor = 0;
+  if (ExtractInt(patch, "preedit_cursor_utf16", &preedit_cursor) && preedit_cursor >= 0) {
+    edit.preedit_cursor = preedit_cursor;
+  }
   {
     std::lock_guard<std::mutex> lock(queue_lock_);
     pending_.push_back(edit);
@@ -375,6 +406,14 @@ extern "C" HRESULT WINAPI DllRegisterServer() {
                                  module, static_cast<ULONG>(wcslen(module)), 0, nullptr, 0, TRUE, 0);
     profile_mgr->Release();
   }
+  // Register the text service in the keyboard TIP category so it appears in
+  // the Windows 10/11 keyboard / input-method list.
+  ITfCategoryMgr *category_mgr = nullptr;
+  if (SUCCEEDED(CoCreateInstance(CLSID_TF_CategoryMgr, nullptr, CLSCTX_INPROC_SERVER,
+                                 IID_ITfCategoryMgr, reinterpret_cast<void **>(&category_mgr))) && category_mgr) {
+    category_mgr->RegisterCategory(CLSID_ImeMbtTextService, GUID_TFCAT_TIP_KEYBOARD, CLSID_ImeMbtTextService);
+    category_mgr->Release();
+  }
   return S_OK;
 }
 
@@ -390,6 +429,12 @@ extern "C" HRESULT WINAPI DllUnregisterServer() {
                                  IID_ITfInputProcessorProfileMgr, reinterpret_cast<void **>(&profile_mgr))) && profile_mgr) {
     profile_mgr->UnregisterProfile(CLSID_ImeMbtTextService, 0x0411, GUID_ImeMbtProfile, 0);
     profile_mgr->Release();
+  }
+  ITfCategoryMgr *category_mgr = nullptr;
+  if (SUCCEEDED(CoCreateInstance(CLSID_TF_CategoryMgr, nullptr, CLSCTX_INPROC_SERVER,
+                                 IID_ITfCategoryMgr, reinterpret_cast<void **>(&category_mgr))) && category_mgr) {
+    category_mgr->UnregisterCategory(CLSID_ImeMbtTextService, GUID_TFCAT_TIP_KEYBOARD, CLSID_ImeMbtTextService);
+    category_mgr->Release();
   }
   return S_OK;
 }

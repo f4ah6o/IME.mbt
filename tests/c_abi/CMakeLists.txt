@@ -8,14 +8,23 @@ get_filename_component(IME_MBT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE
 if(NOT DEFINED MOON_HOME)
   if(DEFINED ENV{MOON_HOME})
     set(MOON_HOME "$ENV{MOON_HOME}")
+  elseif(DEFINED ENV{USERPROFILE})
+    set(MOON_HOME "$ENV{USERPROFILE}/.moon")
   else()
     set(MOON_HOME "$ENV{HOME}/.moon")
   endif()
 endif()
 
 set(IME_MBT_BUILD_DIR "${IME_MBT_ROOT}/_build/native/release/build" CACHE PATH "MoonBit release build directory")
-if(NOT EXISTS "${IME_MBT_BUILD_DIR}/ffi/ffi.a")
-  message(FATAL_ERROR "MoonBit ffi.a not found in ${IME_MBT_BUILD_DIR}/ffi. Run `moon build --target native --release` first.")
+set(IME_MBT_FFI_ARCHIVE "" CACHE FILEPATH "Path to compiled MoonBit ffi archive (.a or .lib)")
+if(NOT IME_MBT_FFI_ARCHIVE)
+  if(WIN32 AND EXISTS "${IME_MBT_BUILD_DIR}/ffi/ffi.lib")
+    set(IME_MBT_FFI_ARCHIVE "${IME_MBT_BUILD_DIR}/ffi/ffi.lib")
+  elseif(EXISTS "${IME_MBT_BUILD_DIR}/ffi/ffi.a")
+    set(IME_MBT_FFI_ARCHIVE "${IME_MBT_BUILD_DIR}/ffi/ffi.a")
+  else()
+    message(FATAL_ERROR "MoonBit ffi archive not found in ${IME_MBT_BUILD_DIR}/ffi. Run `moon build --target native --release` first.")
+  endif()
 endif()
 
 add_executable(test_c_abi
@@ -24,15 +33,17 @@ add_executable(test_c_abi
 target_include_directories(test_c_abi PRIVATE
   "${IME_MBT_ROOT}/src/ffi/include"
   "${MOON_HOME}/include")
-target_link_libraries(test_c_abi PRIVATE
-  "${IME_MBT_BUILD_DIR}/ffi/ffi.a"
-  m
-  pthread)
+target_link_libraries(test_c_abi PRIVATE "${IME_MBT_FFI_ARCHIVE}")
 
+if(WIN32)
+  target_link_libraries(test_c_abi PRIVATE advapi32 ws2_32 bcrypt)
+elseif(APPLE)
+  target_link_libraries(test_c_abi PRIVATE m pthread c)
+else()
+  target_link_libraries(test_c_abi PRIVATE m pthread dl)
+endif()
 if(APPLE)
   target_link_libraries(test_c_abi PRIVATE c)
-elseif(UNIX)
-  target_link_libraries(test_c_abi PRIVATE dl)
 endif()
 
 enable_testing()

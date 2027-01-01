@@ -7,6 +7,7 @@
  * to the ime_mbt_* session ABI of this branch.
  */
 #include <fcitx-utils/key.h>
+#include <fcitx-utils/eventdispatcher.h>
 #include <fcitx/addonfactory.h>
 #include <fcitx/addoninstance.h>
 #include <fcitx/addonmanager.h>
@@ -19,14 +20,29 @@
 
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "ime_mbt.h"
 
 namespace {
+
+class ImeCandidateWord final : public fcitx::CandidateWord {
+ public:
+  ImeCandidateWord(fcitx::Text text, std::function<void()> onSelect)
+      : fcitx::CandidateWord(std::move(text)), onSelect_(std::move(onSelect)) {}
+
+  void select(fcitx::InputContext * /*ic*/) const override {
+    if (onSelect_) onSelect_();
+  }
+
+ private:
+  std::function<void()> onSelect_;
+};
 
 int32_t to_mbt_mods(fcitx::KeyStates states) {
   int32_t bits = 0;
@@ -313,6 +329,19 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
     std::string patch(json, static_cast<size_t>(len));
     ime_mbt_host_free_cstr(json);
 
+    // Protocol order: delete surrounding text, then insert commit text, then
+    // update preedit.
+    int delete_after = 0;
+    int delete_before = 0;
+    extract_json_int(patch, "delete_after_utf8", delete_after);
+    extract_json_int(patch, "delete_before_utf8", delete_before);
+    if (delete_after > 0) {
+      ic->deleteSurroundingText(0, static_cast<unsigned int>(delete_after));
+    }
+    if (delete_before > 0) {
+      ic->deleteSurroundingText(-delete_before, static_cast<unsigned int>(delete_before));
+    }
+
     std::string commit_text;
     if (extract_json_string(patch, "commit_text", commit_text) && !commit_text.empty()) {
       ic->commitString(commit_text);
@@ -342,8 +371,22 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
       if (!texts.empty()) {
         auto list = std::make_unique<fcitx::CommonCandidateList>();
         list->setPageSize(9);
-        for (const std::string &cand : texts) {
-          list->append<fcitx::DisplayOnlyCandidateWord>(fcitx::Text(cand));
+        for (size_t i = 0; i < texts.size(); ++i) {
+          int index = static_cast<int>(i);
+          int32_t sid_for_click = sid;
+          fcitx::Instance *instance_for_click = instance_;
+          auto *ic_for_click = ic;
+          auto on_select = [this, instance_for_click, ic_for_click, sid_for_click, index]() {
+            // Defer so resetting the candidate list does not destroy the word
+            // while its select() callback is still on the stack.
+            if (instance_for_click != nullptr) {
+              instance_for_click->eventDispatcher().schedule([this, ic_for_click, sid_for_click, index]() {
+                ime_mbt_session_select_candidate(sid_for_click, index);
+                apply_patch(ic_for_click);
+              });
+            }
+          };
+          list->append<ImeCandidateWord>(fcitx::Text(texts[i]), std::move(on_select));
         }
         int selected = 0;
         if (extract_json_int(candidates_obj, "selected", selected) && selected >= 0) {

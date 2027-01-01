@@ -31,7 +31,12 @@ fi
 CONNECTION="$BUNDLE_ID.Connection"
 
 FFI_ARCHIVE=""
+PROJECT_MODULE=""
+if [ -f "$PROJECT/moon.mod" ]; then
+  PROJECT_MODULE=$(sed -n 's/^name *= *"\(.*\)".*/\1/p' "$PROJECT/moon.mod" | head -n 1)
+fi
 for candidate in \
+  "$PROJECT/_build/native/release/build/$PROJECT_MODULE/ffi/ffi.a" \
   "$PROJECT/_build/native/release/build/ffi/ffi.a" \
   "$PROJECT/_build/native/release/build/f4ah6o/ime/ffi/ffi.a" \
   "$ROOT/_build/native/release/build/ffi/ffi.a"; do
@@ -50,12 +55,26 @@ BUILD="$OUT/build"
 APP="$OUT/$NAME.app"
 mkdir -p "$BUILD" "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
+# Escape XML metacharacters first, then escape characters that are special in
+# a sed replacement (\, & and the | delimiter).
+xml_escape() {
+  printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
+}
+sed_escape() {
+  printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
+}
+sed_name=$(sed_escape "$(xml_escape "$NAME")")
+sed_bundle=$(sed_escape "$(xml_escape "$BUNDLE_ID")")
+sed_version=$(sed_escape "$(xml_escape "$VERSION")")
+sed_language=$(sed_escape "$(xml_escape "$LANGUAGE")")
+sed_connection=$(sed_escape "$(xml_escape "$CONNECTION")")
+
 sed \
-  -e "s|@NAME@|$NAME|g" \
-  -e "s|@BUNDLE_ID@|$BUNDLE_ID|g" \
-  -e "s|@VERSION@|$VERSION|g" \
-  -e "s|@LANGUAGE@|$LANGUAGE|g" \
-  -e "s|@CONNECTION@|$CONNECTION|g" \
+  -e "s|@NAME@|$sed_name|g" \
+  -e "s|@BUNDLE_ID@|$sed_bundle|g" \
+  -e "s|@VERSION@|$sed_version|g" \
+  -e "s|@LANGUAGE@|$sed_language|g" \
+  -e "s|@CONNECTION@|$sed_connection|g" \
   "$SRC_DIR/Info.plist.in" > "$APP/Contents/Info.plist"
 
 clang -O2 -c "$ROOT/platforms/common/ime_mbt_host.c" \

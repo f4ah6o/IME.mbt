@@ -55,11 +55,26 @@ extern "C" fn ti_set_cursor_rectangle(
 pub struct WaylandTextInput {
   field : @client.VirtualTextField
   mut enabled : Bool
+  mut has_pending_preedit : Bool
+  mut pending_preedit : @ime.Preedit?
+  mut has_pending_commit : Bool
+  mut pending_commit : String
+  mut pending_delete_before : Int32
+  mut pending_delete_after : Int32
 }
 
 ///|
 pub fn WaylandTextInput::new() -> WaylandTextInput {
-  { field: @client.VirtualTextField::new(), enabled: false, }
+  {
+    field: @client.VirtualTextField::new(),
+    enabled: false,
+    has_pending_preedit: false,
+    pending_preedit: None,
+    has_pending_commit: false,
+    pending_commit: "",
+    pending_delete_before: 0,
+    pending_delete_after: 0,
+  }
 }
 
 ///|
@@ -89,6 +104,7 @@ pub fn WaylandTextInput::enable(self : WaylandTextInput) -> Unit {
 ///|
 pub fn WaylandTextInput::disable(self : WaylandTextInput) -> Unit {
   self.enabled = false
+  self.clear_pending()
   ti_disable()
   ti_commit()
   self.field.on_leave()
@@ -137,40 +153,79 @@ pub fn WaylandTextInput::poll_once(self : WaylandTextInput) -> Bool {
     3 => {
       let text = event_text()
       let cursor_begin = ti_event_u32(0)
-      let cursor_end = ti_event_u32(1)
+      let _ = ti_event_u32(1)
       let decoded = @encoding.utf8_to_string(text)
       let cursor_char = @encoding.utf8_byte_to_char(decoded, cursor_begin)
-      let preedit = @ime.Preedit::single(decoded, cursor_char~)
-      let _ = cursor_end
-      self.field.on_preedit(preedit)
+      // zwp_text_input_v3 state is double-buffered: hold the preedit until
+      // the following done event. An empty string clears the preedit.
+      if decoded == "" {
+        self.pending_preedit = None
+      } else {
+        self.pending_preedit = Some(@ime.Preedit::single(decoded, cursor_char~))
+      }
+      self.has_pending_preedit = true
     }
     4 => {
       let text = @encoding.utf8_to_string(event_text())
-      self.field.on_commit(text)
+      if self.has_pending_commit {
+        self.pending_commit = self.pending_commit + text
+      } else {
+        self.pending_commit = text
+      }
+      self.has_pending_commit = true
     }
     5 => {
       let before_bytes = ti_event_u32(0)
       let after_bytes = ti_event_u32(1)
-      let st = self.field.surrounding_text()
-      // Wayland reports deletion lengths in UTF-8 bytes around the cursor;
-      // convert them to scalar counts for VirtualTextField.
-      let cursor_byte = st.cursor_utf8()
-      let start_byte = if cursor_byte - before_bytes < 0 {
-        0
-      } else {
-        cursor_byte - before_bytes
-      }
-      let end_byte = cursor_byte + after_bytes
-      let start_char = @encoding.utf8_byte_to_char(st.text, start_byte)
-      let end_char = @encoding.utf8_byte_to_char(st.text, end_byte)
-      let before_chars = st.cursor_char - start_char
-      let after_chars = end_char - st.cursor_char
-      self.field.on_delete_surrounding(before_chars, after_chars)
+      self.pending_delete_before = self.pending_delete_before + before_bytes
+      self.pending_delete_after = self.pending_delete_after + after_bytes
     }
+    6 => self.apply_pending()
     _ => ()
   }
   ti_event_pop()
   true
+}
+
+///|
+fn WaylandTextInput::clear_pending(self : WaylandTextInput) -> Unit {
+  self.has_pending_preedit = false
+  self.pending_preedit = None
+  self.has_pending_commit = false
+  self.pending_commit = ""
+  self.pending_delete_before = 0
+  self.pending_delete_after = 0
+}
+
+///|
+/// Apply the state accumulated since the previous done event, in protocol
+/// order: delete surrounding text, insert commit text, then set preedit.
+fn WaylandTextInput::apply_pending(self : WaylandTextInput) -> Unit {
+  if self.pending_delete_before > 0 || self.pending_delete_after > 0 {
+    let st = self.field.surrounding_text()
+    let cursor_byte = st.cursor_utf8()
+    let start_byte = if cursor_byte - self.pending_delete_before < 0 {
+      0
+    } else {
+      cursor_byte - self.pending_delete_before
+    }
+    let end_byte = cursor_byte + self.pending_delete_after
+    let start_char = @encoding.utf8_byte_to_char(st.text, start_byte)
+    let end_char = @encoding.utf8_byte_to_char(st.text, end_byte)
+    let before_chars = st.cursor_char - start_char
+    let after_chars = end_char - st.cursor_char
+    self.field.on_delete_surrounding(before_chars, after_chars)
+  }
+  if self.has_pending_commit && self.pending_commit != "" {
+    self.field.on_commit(self.pending_commit)
+  }
+  if self.has_pending_preedit {
+    match self.pending_preedit {
+      Some(p) => self.field.on_preedit(p)
+      None => self.field.on_preedit_clear()
+    }
+  }
+  self.clear_pending()
 }
 
 ///|

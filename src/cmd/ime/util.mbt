@@ -159,7 +159,23 @@ pub fn path_parent(path : String) -> String {
 
 ///|
 pub fn shell_quote(s : String) -> String {
-  "'" + s.replace_all(old="'", new="'\\''") + "'"
+  if cli_os() == 2 {
+    // cmd.exe: wrap in double quotes and escape embedded quotes.
+    "\"" + s.replace_all(old="\"", new="\\\"") + "\""
+  } else {
+    "'" + s.replace_all(old="'", new="'\\''") + "'"
+  }
+}
+
+///|
+/// Escape text for XML element content (IBus component XML, Info.plist).
+pub fn xml_escape(s : String) -> String {
+  s
+  .replace_all(old="&", new="&amp;")
+  .replace_all(old="<", new="&lt;")
+  .replace_all(old=">", new="&gt;")
+  .replace_all(old="\"", new="&quot;")
+  .replace_all(old="'", new="&apos;")
 }
 
 ///|

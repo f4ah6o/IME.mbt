@@ -96,6 +96,40 @@ fn ffi_make_engine(kind : Int32) -> FfiEngine {
 }
 
 ///|
+fn ffi_alloc_engine_slot(kind : Int32) -> Int32 {
+  let mut i = 1
+  while i < ffi_engines.length() {
+    match ffi_engines[i] {
+      None => {
+        ffi_engines[i] = Some(ffi_make_engine(kind))
+        return i
+      }
+      Some(_) => ()
+    }
+    i = i + 1
+  }
+  ffi_engines.push(Some(ffi_make_engine(kind)))
+  ffi_engines.length() - 1
+}
+
+///|
+fn ffi_alloc_session_slot(fresh : FfiEngine) -> Int32 {
+  let mut i = 1
+  while i < ffi_sessions.length() {
+    match ffi_sessions[i] {
+      None => {
+        ffi_sessions[i] = Some(@ime.Session::new(fresh))
+        return i
+      }
+      Some(_) => ()
+    }
+    i = i + 1
+  }
+  ffi_sessions.push(Some(@ime.Session::new(fresh)))
+  ffi_sessions.length() - 1
+}
+
+///|
 /// Create an engine template (default: Romaji-Kana). Returns a handle > 0.
 #export_name("ime_mbt_engine_new")
 pub fn ime_mbt_engine_new() -> Int32 {
@@ -106,8 +140,7 @@ pub fn ime_mbt_engine_new() -> Int32 {
 /// Extended constructor: kind 0 = Romaji-Kana, 1 = SKK, 2 = AI.
 #export_name("ime_mbt_engine_new_kind")
 pub fn ime_mbt_engine_new_kind(kind : Int32) -> Int32 {
-  ffi_engines.push(Some(ffi_make_engine(kind)))
-  ffi_engines.length() - 1
+  ffi_alloc_engine_slot(kind)
 }
 
 ///|
@@ -134,8 +167,7 @@ pub fn ime_mbt_session_new(engine_id : Int32) -> Int32 {
         FfiEngine::Skk(_) => FfiEngine::Skk(@skk.SkkIME::new())
         FfiEngine::Ai(_) => FfiEngine::Ai(@ai.AiIME::new())
       }
-      ffi_sessions.push(Some(@ime.Session::new(fresh)))
-      ffi_sessions.length() - 1
+      ffi_alloc_session_slot(fresh)
     }
   }
 }

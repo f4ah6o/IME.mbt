@@ -14,6 +14,12 @@ import {
 pub struct WaylandTextInput {
   field : @client.VirtualTextField
   mut enabled : Bool
+  mut has_pending_preedit : Bool
+  mut pending_preedit : @ime.Preedit?
+  mut has_pending_commit : Bool
+  mut pending_commit : String
+  mut pending_delete_before : Int32
+  mut pending_delete_after : Int32
 }
 pub fn WaylandTextInput::commit_state(Self) -> Unit
 pub fn WaylandTextInput::connect() -> Self?

@@ -209,3 +209,12 @@ jobs:
           foreach ($sym in @("DllGetClassObject", "DllCanUnloadNow", "DllRegisterServer", "DllUnregisterServer")) {
             if ($exports -notmatch $sym) { throw "Missing COM export: $sym" }
           }
+      - name: Common C ABI test (ctest)
+        run: |
+          $ErrorActionPreference = "Stop"
+          $lib = Get-ChildItem -Path "_build\native\release\build" -Recurse -Filter "ffi*.lib" | Select-Object -First 1
+          cmake -S tests/c_abi -B build/c_abi_test `
+            -DIME_MBT_FFI_ARCHIVE="$($lib.FullName)" `
+            -DMOON_HOME="$env:USERPROFILE\.moon"
+          cmake --build build/c_abi_test --config Release
+          ctest --test-dir build/c_abi_test -C Release --output-on-failure

@@ -20,6 +20,7 @@ std::string WideToUtf8(const std::wstring &wide) {
 
 CImeEditSession::CImeEditSession(CImeTextService *service, const PendingEdit &edit)
     : service_(service), edit_(edit) {
+  InterlockedIncrement(&g_objectCount);
   if (service_) service_->AddRef();
 }
 
@@ -42,6 +43,7 @@ STDMETHODIMP_(ULONG) CImeEditSession::Release() {
   LONG count = --ref_count_;
   if (count == 0) {
     if (service_) service_->Release();
+    InterlockedDecrement(&g_objectCount);
     delete this;
   }
   return static_cast<ULONG>(count);
@@ -94,6 +96,7 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
     }
     selection.range->Collapse(ec, TF_ANCHOR_END);
   } else if (edit.has_preedit && !edit.preedit.empty()) {
+    ITfRange *range = nullptr;
     if (!composition_) {
       selection.range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
       selection.range->Collapse(ec, TF_ANCHOR_END);
@@ -102,31 +105,34 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
                                         reinterpret_cast<void **>(&composition_factory))) &&
           composition_factory) {
         if (SUCCEEDED(composition_factory->StartComposition(ec, selection.range, this, &composition_))) {
-          // Display preedit using TSF display attributes.
-          ITfRange *range = nullptr;
           if (SUCCEEDED(composition_->GetRange(&range)) && range) {
             range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
-            range->Release();
           }
         }
         composition_factory->Release();
       }
     } else {
-      ITfRange *range = nullptr;
       if (SUCCEEDED(composition_->GetRange(&range)) && range) {
         range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
+      }
+    }
+    if (range) {
+      // Place a collapsed caret at preedit_cursor_utf16 (UTF-16 code units).
+      ITfRange *caret_range = nullptr;
+      if (SUCCEEDED(range->Clone(&caret_range)) && caret_range) {
+        LONG shifted = 0;
+        if (edit.preedit_cursor > 0) {
+          caret_range->ShiftStart(ec, edit.preedit_cursor, &shifted, nullptr);
+        }
+        caret_range->Collapse(ec, TF_ANCHOR_START);
         TF_SELECTION caret;
-        caret.range = range;
+        caret.range = caret_range;
         caret.style.ase = TF_AE_NONE;
         caret.style.fInterimChar = FALSE;
-        caret.range->AddRef();
-        if (edit.preedit_cursor > 0) {
-          caret.range->ShiftStart(ec, edit.preedit_cursor, nullptr, nullptr);
-        }
         ctx->SetSelection(ec, 1, &caret);
-        caret.range->Release();
-        range->Release();
+        caret_range->Release();
       }
+      range->Release();
     }
   } else if (edit.has_preedit && composition_) {
     composition_->EndComposition(ec);
@@ -153,8 +159,9 @@ void CImeTextService::OnEditFinished() {
   }
   CImeEditSession *session = new CImeEditSession(this, next);
   if (session) {
-    HRESULT hr = context_->RequestEditSession(client_id_, session, TF_ES_SYNC | TF_ES_READWRITE, nullptr);
-    if (FAILED(hr)) {
+    HRESULT hrSession = S_OK;
+    HRESULT hr = context_->RequestEditSession(client_id_, session, TF_ES_SYNC | TF_ES_READWRITE, &hrSession);
+    if (FAILED(hr) || FAILED(hrSession)) {
       std::lock_guard<std::mutex> lock(queue_lock_);
       pending_.insert(pending_.begin(), next);
     }
