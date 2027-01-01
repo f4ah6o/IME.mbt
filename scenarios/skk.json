@@ -1,0 +1,12 @@
+{
+  "name": "skk_basic",
+  "engine": "skk",
+  "steps": [
+    {"type": "ascii", "text": "nihongo"},
+    {"type": "expect", "preedit": "▽にほんご"},
+    {"type": "key", "key": "Space"},
+    {"type": "expect", "preedit": "▼日本語", "candidates": ["日本語", "にほんご"], "selected": 0},
+    {"type": "key", "key": "Enter"},
+    {"type": "expect", "buffer": "日本語", "cursor": 3, "preedit": null, "candidates": null}
+  ]
+}

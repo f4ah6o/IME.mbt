@@ -1,0 +1,180 @@
+#include "tsf_dll.h"
+
+#include <cstring>
+
+namespace {
+
+// Convert UTF-16 (BSTR-compatible wchar_t) into UTF-8 for the MoonBit C ABI.
+std::string WideToUtf8(const std::wstring &wide) {
+  if (wide.empty()) return std::string();
+  int size = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                                 nullptr, 0, nullptr, nullptr);
+  if (size <= 0) return std::string();
+  std::string out(static_cast<size_t>(size), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                      &out[0], size, nullptr, nullptr);
+  return out;
+}
+
+}  // namespace
+
+CImeEditSession::CImeEditSession(CImeTextService *service, const PendingEdit &edit)
+    : service_(service), edit_(edit) {
+  if (service_) service_->AddRef();
+}
+
+STDMETHODIMP CImeEditSession::QueryInterface(REFIID riid, void **ppv) {
+  if (!ppv) return E_INVALIDARG;
+  if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, IID_ITfEditSession)) {
+    *ppv = static_cast<ITfEditSession *>(this);
+    AddRef();
+    return S_OK;
+  }
+  *ppv = nullptr;
+  return E_NOINTERFACE;
+}
+
+STDMETHODIMP_(ULONG) CImeEditSession::AddRef() {
+  return static_cast<ULONG>(++ref_count_);
+}
+
+STDMETHODIMP_(ULONG) CImeEditSession::Release() {
+  LONG count = --ref_count_;
+  if (count == 0) {
+    if (service_) service_->Release();
+    delete this;
+  }
+  return static_cast<ULONG>(count);
+}
+
+STDMETHODIMP CImeEditSession::DoEditSession(TfEditCookie ec) {
+  if (!service_) return E_FAIL;
+  return service_->ApplyEdit(nullptr, edit_, ec);
+}
+
+HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit, TfEditCookie ec) {
+  if (!context && !context_) return E_FAIL;
+  ITfContext *ctx = context ? context : context_;
+
+  TF_SELECTION selection;
+  ULONG fetched = 0;
+  if (FAILED(ctx->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection, &fetched)) || fetched == 0) {
+    return E_FAIL;
+  }
+
+  if (edit.set_rect) {
+    ITfContextView *view = nullptr;
+    if (SUCCEEDED(ctx->GetActiveView(&view)) && view) {
+      BOOL clipped = FALSE;
+      RECT rect = edit.rect;
+      if (FAILED(view->GetTextExt(ec, selection.range, &rect, &clipped))) {
+        rect = edit.rect;
+      }
+      rect_ = rect;
+      if (session_id_ > 0) {
+        ime_mbt_session_set_cursor_rect(session_id_, rect.left, rect.top,
+                                        rect.right - rect.left, rect.bottom - rect.top);
+      }
+      view->Release();
+    }
+  }
+
+  if (edit.has_commit && !edit.commit.empty()) {
+    if (composition_) {
+      ITfRange *range = nullptr;
+      if (SUCCEEDED(composition_->GetRange(&range)) && range) {
+        range->SetText(ec, 0, edit.commit.c_str(), static_cast<LONG>(edit.commit.size()));
+        range->Release();
+      }
+      composition_->EndComposition(ec);
+      composition_->Release();
+      composition_ = nullptr;
+    } else {
+      selection.range->SetText(ec, 0, edit.commit.c_str(), static_cast<LONG>(edit.commit.size()));
+    }
+    selection.range->Collapse(ec, TF_ANCHOR_END);
+  } else if (edit.has_preedit && !edit.preedit.empty()) {
+    if (!composition_) {
+      selection.range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
+      selection.range->Collapse(ec, TF_ANCHOR_END);
+      ITfContextComposition *composition_factory = nullptr;
+      if (SUCCEEDED(ctx->QueryInterface(IID_ITfContextComposition,
+                                        reinterpret_cast<void **>(&composition_factory))) &&
+          composition_factory) {
+        if (SUCCEEDED(composition_factory->StartComposition(ec, selection.range, this, &composition_))) {
+          // Display preedit using TSF display attributes.
+          ITfRange *range = nullptr;
+          if (SUCCEEDED(composition_->GetRange(&range)) && range) {
+            range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
+            range->Release();
+          }
+        }
+        composition_factory->Release();
+      }
+    } else {
+      ITfRange *range = nullptr;
+      if (SUCCEEDED(composition_->GetRange(&range)) && range) {
+        range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
+        TF_SELECTION caret;
+        caret.range = range;
+        caret.style.ase = TF_AE_NONE;
+        caret.style.fInterimChar = FALSE;
+        caret.range->AddRef();
+        if (edit.preedit_cursor > 0) {
+          caret.range->ShiftStart(ec, edit.preedit_cursor, nullptr, nullptr);
+        }
+        ctx->SetSelection(ec, 1, &caret);
+        caret.range->Release();
+        range->Release();
+      }
+    }
+  } else if (edit.has_preedit && composition_) {
+    composition_->EndComposition(ec);
+    composition_->Release();
+    composition_ = nullptr;
+  }
+
+  selection.range->Release();
+  OnEditFinished();
+  return S_OK;
+}
+
+void CImeTextService::OnEditFinished() {
+  // Drain the next queued transaction by requesting another sync edit
+  // session. This keeps the UI thread free of MoonBit calls outside edit
+  // sessions.
+  if (!context_) return;
+  PendingEdit next;
+  {
+    std::lock_guard<std::mutex> lock(queue_lock_);
+    if (pending_.empty()) return;
+    next = pending_.front();
+    pending_.erase(pending_.begin());
+  }
+  CImeEditSession *session = new CImeEditSession(this, next);
+  if (session) {
+    HRESULT hr = context_->RequestEditSession(client_id_, session, TF_ES_SYNC | TF_ES_READWRITE, nullptr);
+    if (FAILED(hr)) {
+      std::lock_guard<std::mutex> lock(queue_lock_);
+      pending_.insert(pending_.begin(), next);
+    }
+    session->Release();
+  }
+}
+
+void CImeTextService::QueueAsyncResult(uint64_t ticket_id, uint64_t generation,
+                                       const std::string &payload) {
+  // The async worker thread must never touch TSF directly. Post to the hidden
+  // message window (WM_APP + 1) owned by the STA UI thread and deliver there.
+  auto *data = new AsyncDelivery{ticket_id, generation, payload};
+  if (!PostMessageW(hwnd_, WM_APP + 1, reinterpret_cast<WPARAM>(this), reinterpret_cast<LPARAM>(data))) {
+    delete data;
+  }
+}
+
+void CImeTextService::HandleAsyncDelivery(uint64_t ticket_id, uint64_t generation,
+                                          const std::string &payload) {
+  if (session_id_ <= 0) return;
+  ime_mbt_host_deliver_async(session_id_, ticket_id, generation, payload.c_str());
+  if (context_) ApplyPatch(context_);
+}

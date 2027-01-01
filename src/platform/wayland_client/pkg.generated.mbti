@@ -1,0 +1,30 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/platform/wayland_client"
+
+import {
+  "f4ah6o/ime",
+  "f4ah6o/ime/client",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct WaylandTextInput {
+  field : @client.VirtualTextField
+  mut enabled : Bool
+}
+pub fn WaylandTextInput::commit_state(Self) -> Unit
+pub fn WaylandTextInput::connect() -> Self?
+pub fn WaylandTextInput::disable(Self) -> Unit
+pub fn WaylandTextInput::disconnect(Self) -> Unit
+pub fn WaylandTextInput::enable(Self) -> Unit
+pub fn WaylandTextInput::field(Self) -> @client.VirtualTextField
+pub fn WaylandTextInput::new() -> Self
+pub fn WaylandTextInput::poll_once(Self) -> Bool
+pub fn WaylandTextInput::set_cursor_rectangle(Self, @ime.CursorRect) -> Unit
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,16 @@
+_build/
+build/
+dist/
+.DS_Store
+.mooncakes/
+target/
+*.o
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.pdb
+*.ilk
+*.app/
+node_modules/

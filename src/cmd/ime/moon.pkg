@@ -1,0 +1,19 @@
+supported_targets = "-all+native"
+
+pkgtype(kind: "executable")
+
+import {
+  "f4ah6o/ime" @core,
+  "f4ah6o/ime/encoding",
+  "f4ah6o/ime/headless",
+  "f4ah6o/ime/gpui",
+  "f4ah6o/ime/examples/romaji_kana" @romaji,
+  "f4ah6o/ime/examples/skk",
+  "f4ah6o/ime/examples/ai_ime" @ai,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+options(
+  "native-stub": [ "cli_stub.c" ],
+)

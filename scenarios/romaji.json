@@ -1,0 +1,14 @@
+{
+  "name": "romaji_basic",
+  "engine": "romaji",
+  "steps": [
+    {"type": "ascii", "text": "konnichiha"},
+    {"type": "expect", "preedit": "こんにちは", "buffer": "", "cursor": 0},
+    {"type": "key", "key": "Space"},
+    {"type": "expect", "preedit": "こんにちは", "candidates": ["こんにちは", "今日は", "こんにちは。"], "selected": 0},
+    {"type": "key", "key": "Down"},
+    {"type": "expect", "preedit": "今日は", "selected": 1},
+    {"type": "key", "key": "Enter"},
+    {"type": "expect", "buffer": "今日は", "cursor": 3, "preedit": null, "candidates": null}
+  ]
+}

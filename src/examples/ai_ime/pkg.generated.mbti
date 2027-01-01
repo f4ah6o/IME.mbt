@@ -1,0 +1,25 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/examples/ai_ime"
+
+import {
+  "f4ah6o/ime",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct AiIME {
+  mut query : String
+  mut composing : Bool
+  mut candidates : Array[String]
+  mut selected : Int32
+  mut showing : Bool
+}
+pub fn AiIME::new() -> Self
+pub impl @ime.InputMethod for AiIME
+
+// Type aliases
+
+// Traits

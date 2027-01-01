@@ -1,0 +1,43 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/ffi"
+
+// Values
+pub fn ime_mbt_engine_free(Int32) -> Unit
+
+pub fn ime_mbt_engine_new() -> Int32
+
+pub fn ime_mbt_engine_new_kind(Int32) -> Int32
+
+pub fn ime_mbt_session_activate(Int32) -> Unit
+
+pub fn ime_mbt_session_deactivate(Int32) -> Unit
+
+pub fn ime_mbt_session_deliver_async(Int32, UInt32, UInt32, UInt32, UInt32, Bytes) -> Unit
+
+pub fn ime_mbt_session_free(Int32) -> Unit
+
+pub fn ime_mbt_session_generation(Int32) -> UInt64
+
+pub fn ime_mbt_session_new(Int32) -> Int32
+
+pub fn ime_mbt_session_process_key(Int32, Int32, UInt32, UInt32, UInt32, UInt32, Int32) -> Int32
+
+pub fn ime_mbt_session_reset(Int32) -> Unit
+
+pub fn ime_mbt_session_select_candidate(Int32, Int32) -> Unit
+
+pub fn ime_mbt_session_set_cursor_rect(Int32, Int32, Int32, Int32, Int32) -> Unit
+
+pub fn ime_mbt_session_set_surrounding_utf16(Int32, String, Int32, Int32) -> Unit
+
+pub fn ime_mbt_session_set_surrounding_utf8(Int32, Bytes, Int32, Int32) -> Unit
+
+pub fn ime_mbt_session_take_patch_json(Int32) -> Bytes
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

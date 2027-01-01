@@ -1,0 +1,13 @@
+{
+  "name": "ai_async_rerank",
+  "engine": "ai",
+  "steps": [
+    {"type": "ascii", "text": "ai"},
+    {"type": "key", "key": "Space"},
+    {"type": "expect", "preedit": "AI", "candidates": ["AI", "愛", "あい"], "pending": 1},
+    {"type": "async", "ticket_index": -1, "payload": "AI候補A|AI候補B|AI候補C"},
+    {"type": "expect", "preedit": "AI候補A", "candidates": ["AI候補A", "AI候補B", "AI候補C"], "selected": 0, "pending": 0},
+    {"type": "key", "key": "Enter"},
+    {"type": "expect", "buffer": "AI候補A", "cursor": 5, "preedit": null, "candidates": null}
+  ]
+}

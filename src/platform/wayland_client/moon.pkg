@@ -1,0 +1,11 @@
+supported_targets = "-all+native"
+
+import {
+  "f4ah6o/ime",
+  "f4ah6o/ime/encoding",
+  "f4ah6o/ime/client",
+}
+
+options(
+  "native-stub": [ "text_input_stub.c" ],
+)
