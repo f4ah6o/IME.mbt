@@ -1,0 +1,31 @@
+param(
+    [switch]$Uninstall
+)
+
+$ErrorActionPreference = "Stop"
+
+$DllPath = Join-Path $PSScriptRoot "@IME_MBT_TSF_DLL_NAME@"
+if (-not (Test-Path $DllPath)) {
+    throw "TSF DLL not found: $DllPath"
+}
+
+$IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator
+)
+if (-not $IsAdmin) {
+    throw "Please run install.ps1 from an elevated Administrator PowerShell prompt."
+}
+
+if ($Uninstall) {
+    Write-Host "Unregistering $DllPath ..."
+    & regsvr32.exe /s /u $DllPath
+} else {
+    Write-Host "Registering $DllPath ..."
+    & regsvr32.exe /s $DllPath
+}
+
+if ($LASTEXITCODE -ne 0) {
+    throw "regsvr32 exited with code $LASTEXITCODE"
+}
+
+Write-Host "Done."
