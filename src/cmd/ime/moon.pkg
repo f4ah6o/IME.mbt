@@ -1,0 +1,17 @@
+import {
+  "moonbitlang/core/sys",
+  "f4ah6o/ime",
+  "f4ah6o/ime/encoding",
+  "f4ah6o/ime/headless",
+  "f4ah6o/ime/examples/romaji_kana",
+  "f4ah6o/ime/examples/skk",
+  "f4ah6o/ime/examples/ai_ime",
+}
+
+pkgtype(kind: "executable")
+
+supported_targets = "native"
+
+options(
+  "native-stub": [ "cli_io.c" ],
+)

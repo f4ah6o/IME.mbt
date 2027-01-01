@@ -41,6 +41,10 @@ jobs:
       - name: Verify Pure MoonBit core boundary (zero C stubs, OS headers, or gpui.mbt deps)
         run: |
           set -euo pipefail
+          if find src -maxdepth 1 -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.m' -o -name '*.mm' \) | grep -q .; then
+            echo "Pure core boundary violated: native source found in src/" >&2
+            exit 1
+          fi
           PURE_DIRS="src/encoding src/protocol src/client src/headless src/gpui src/examples"
           for d in $PURE_DIRS; do
             if find "$d" -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.m' -o -name '*.mm' \) | grep -q .; then
@@ -62,3 +66,71 @@ jobs:
         run: |
           set -euo pipefail
           moon test -v --target "${{ matrix.target }}"
+
+  linux-native:
+    name: linux-native (C ABI, Wayland/IBus/Fcitx5, CLI E2E)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux native IME build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake pkg-config libfcitx5core-dev libfcitx5utils-dev libfcitx5config-dev libwayland-dev libibus-1.0-dev
+
+      - name: Install MoonBit from .tool-versions
+        run: |
+          set -euo pipefail
+          VERSION="$(awk '/^moonbit /{print $2}' .tool-versions)"
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "${VERSION}"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Build foreign_library (src/ffi) and run C ABI round-trip test
+        run: |
+          set -euo pipefail
+          moon build --target native --release src/ffi
+          FFI_ARCHIVE="$(find _build/native/release/build -name '*.a' | head -n 1)"
+          echo "Found FFI archive: ${FFI_ARCHIVE}"
+          test -f "${FFI_ARCHIVE}"
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Iinclude \
+            platforms/common/ime_mbt_host.c \
+            platforms/common/test_c_abi.c \
+            "${FFI_ARCHIVE}" -lm -lpthread -ldl -o /tmp/test_c_abi
+          /tmp/test_c_abi
+
+      - name: Run Wayland / IBus / CLI MoonBit unit tests
+        run: |
+          set -euo pipefail
+          moon test -v --target native \
+            -p f4ah6o/ime/platform/wayland \
+            -p f4ah6o/ime/platform/wayland_client \
+            -p f4ah6o/ime/platform/ibus \
+            -p f4ah6o/ime/cmd/ime
+
+      - name: Build Fcitx5 InputMethodEngineV2 shared library (.so)
+        run: |
+          set -euo pipefail
+          FFI_ARCHIVE="$(realpath "$(find _build/native/release/build -name '*.a' | head -n 1)")"
+          cmake -S platforms/linux-fcitx5 -B _build/fcitx5 \
+            -DIME_MBT_FFI_LIB="${FFI_ARCHIVE}"
+          cmake --build _build/fcitx5 -j
+          test -f _build/fcitx5/ime-mbt-fcitx5.so
+          nm -D _build/fcitx5/ime-mbt-fcitx5.so | grep -q fcitx_addon_factory_instance
+
+      - name: Build integrated CLI (src/cmd/ime) and run new -> test -> package E2E
+        run: |
+          set -euo pipefail
+          moon build --target native --release src/cmd/ime
+          IME_BIN="$(find _build/native/release/build -type f -name 'ime.exe' | head -n 1)"
+          echo "Found CLI binary: ${IME_BIN}"
+          test -x "${IME_BIN}"
+          rm -rf /tmp/ime-e2e-proj /tmp/ime-e2e-dist /tmp/ime-e2e-install
+          "${IME_BIN}" new /tmp/ime-e2e-proj
+          "${IME_BIN}" run --engine romaji --keys nihonngo | grep -F "committed=にほんご"
+          "${IME_BIN}" test /tmp/ime-e2e-proj/scenario.json
+          "${IME_BIN}" install /tmp/ime-e2e-install
+          "${IME_BIN}" package --dir /tmp/ime-e2e-proj --out /tmp/ime-e2e-dist
+          test -f /tmp/ime-e2e-dist/demo-ime-0.1.0/manifest.json
+          cat /tmp/ime-e2e-dist/demo-ime-0.1.0/manifest.json
