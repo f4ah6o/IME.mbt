@@ -54,6 +54,22 @@ pub fn turn_patch_to_ibus_actions(patch : @ime.TurnPatch) -> Array[IBusAction] {
 }
 
 ///|
+fn xml_escape(s : String) -> String {
+  let sb = StringBuilder()
+  for c in s {
+    match c {
+      '&' => sb.write_string("&amp;")
+      '<' => sb.write_string("&lt;")
+      '>' => sb.write_string("&gt;")
+      '"' => sb.write_string("&quot;")
+      '\'' => sb.write_string("&apos;")
+      _ => sb.write_char(c)
+    }
+  }
+  sb.to_string()
+}
+
+///|
 /// Generates an IBus XML component descriptor for installation into `/usr/share/ibus/component/`.
 pub fn generate_ibus_component_xml(
   name : String,
@@ -61,18 +77,22 @@ pub fn generate_ibus_component_xml(
   display_name : String,
   version : String,
 ) -> String {
+  let safe_name = xml_escape(name)
+  let safe_exec = xml_escape(exec_path)
+  let safe_display = xml_escape(display_name)
+  let safe_version = xml_escape(version)
   let sb = StringBuilder()
   sb.write_string("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n")
   sb.write_string("<component>\n")
-  sb.write_string("  <name>org.freedesktop.IBus." + name + "</name>\n")
-  sb.write_string("  <description>" + display_name + " (ime.mbt)</description>\n")
-  sb.write_string("  <exec>" + exec_path + "</exec>\n")
-  sb.write_string("  <version>" + version + "</version>\n")
+  sb.write_string("  <name>org.freedesktop.IBus." + safe_name + "</name>\n")
+  sb.write_string("  <description>" + safe_display + " (ime.mbt)</description>\n")
+  sb.write_string("  <exec>" + safe_exec + "</exec>\n")
+  sb.write_string("  <version>" + safe_version + "</version>\n")
   sb.write_string("  <engines>\n")
   sb.write_string("    <engine>\n")
-  sb.write_string("      <name>" + name + "</name>\n")
+  sb.write_string("      <name>" + safe_name + "</name>\n")
   sb.write_string("      <language>ja</language>\n")
-  sb.write_string("      <longname>" + display_name + "</longname>\n")
+  sb.write_string("      <longname>" + safe_display + "</longname>\n")
   sb.write_string("    </engine>\n")
   sb.write_string("  </engines>\n")
   sb.write_string("</component>\n")

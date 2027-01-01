@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <string>
 #include <unordered_map>
 
@@ -27,6 +28,48 @@ int32_t to_mbt_mods(fcitx::KeyStates states) {
   return bits;
 }
 
+int hex_val(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'a' && c <= 'f') return 10 + (c - 'a');
+  if (c >= 'A' && c <= 'F') return 10 + (c - 'A');
+  return -1;
+}
+
+bool extract_json_object(const std::string &json, const std::string &key, std::string &out) {
+  std::string needle = "\"" + key + "\":{";
+  auto pos = json.find(needle);
+  if (pos == std::string::npos) return false;
+  size_t start = pos + needle.size() - 1;
+  int depth = 0;
+  bool in_str = false;
+  bool esc = false;
+  for (size_t i = start; i < json.size(); ++i) {
+    char c = json[i];
+    if (in_str) {
+      if (esc) {
+        esc = false;
+      } else if (c == '\\') {
+        esc = true;
+      } else if (c == '"') {
+        in_str = false;
+      }
+      continue;
+    }
+    if (c == '"') {
+      in_str = true;
+    } else if (c == '{') {
+      ++depth;
+    } else if (c == '}') {
+      --depth;
+      if (depth == 0) {
+        out = json.substr(start, i - start + 1);
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 bool extract_json_string(const std::string &json, const std::string &key, std::string &out) {
   std::string needle = "\"" + key + "\":\"";
   auto pos = json.find(needle);
@@ -37,9 +80,39 @@ bool extract_json_string(const std::string &json, const std::string &key, std::s
     char c = json[pos++];
     if (c == '\\' && pos < json.size()) {
       char next = json[pos++];
-      if (next == 'n') val.push_back('\n');
-      else if (next == 't') val.push_back('\t');
-      else val.push_back(next);
+      switch (next) {
+        case 'n': val.push_back('\n'); break;
+        case 'r': val.push_back('\r'); break;
+        case 't': val.push_back('\t'); break;
+        case 'b': val.push_back('\b'); break;
+        case 'f': val.push_back('\f'); break;
+        case '"': val.push_back('"'); break;
+        case '\\': val.push_back('\\'); break;
+        case '/': val.push_back('/'); break;
+        case 'u':
+          if (pos + 4 <= json.size()) {
+            int h0 = hex_val(json[pos]);
+            int h1 = hex_val(json[pos + 1]);
+            int h2 = hex_val(json[pos + 2]);
+            int h3 = hex_val(json[pos + 3]);
+            if (h0 >= 0 && h1 >= 0 && h2 >= 0 && h3 >= 0) {
+              uint32_t cp = static_cast<uint32_t>((h0 << 12) | (h1 << 8) | (h2 << 4) | h3);
+              if (cp < 0x80) {
+                val.push_back(static_cast<char>(cp));
+              } else if (cp < 0x800) {
+                val.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+                val.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+              } else {
+                val.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+                val.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+                val.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+              }
+              pos += 4;
+            }
+          }
+          break;
+        default: val.push_back(next); break;
+      }
     } else if (c == '"') {
       out = val;
       return true;
@@ -55,6 +128,19 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
   explicit ImeMbtEngine(fcitx::Instance *instance) : instance_(instance) {
     ime_mbt_host_init();
     ime_mbt_select_engine(IME_MBT_ENGINE_ROMAJI_KANA);
+    if (instance_ != nullptr) {
+      ic_destroyed_handler_ = instance_->watchEvent(
+          fcitx::EventType::InputContextDestroyed,
+          fcitx::EventWatcherPhase::Default,
+          [this](fcitx::Event &event) {
+            auto &icEvent = static_cast<fcitx::InputContextEvent &>(event);
+            auto it = sessions_.find(icEvent.inputContext());
+            if (it != sessions_.end()) {
+              ime_mbt_destroy_session(it->second);
+              sessions_.erase(it);
+            }
+          });
+    }
   }
 
   ~ImeMbtEngine() override {
@@ -122,11 +208,10 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
     if (json.find("\"clear_preedit\":true") != std::string::npos) {
       panel.setClientPreedit(fcitx::Text());
     }
-    auto preedit_pos = json.find("\"preedit\":{");
-    if (preedit_pos != std::string::npos) {
-      std::string sub = json.substr(preedit_pos);
+    std::string preedit_obj;
+    if (extract_json_object(json, "preedit", preedit_obj)) {
       std::string preedit_text;
-      if (extract_json_string(sub, "text", preedit_text)) {
+      if (extract_json_string(preedit_obj, "text", preedit_text)) {
         fcitx::Text text;
         text.append(preedit_text, fcitx::TextFormatFlag::Underline);
         text.setCursor(static_cast<int>(preedit_text.size()));
@@ -149,6 +234,7 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
   }
 
   fcitx::Instance *instance_;
+  std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> ic_destroyed_handler_;
   std::unordered_map<fcitx::InputContext *, uint64_t> sessions_;
 };
 

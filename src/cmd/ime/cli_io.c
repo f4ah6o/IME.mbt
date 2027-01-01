@@ -73,7 +73,14 @@ int32_t ime_cli_read_file_load(const uint8_t *path_bytes) {
     return -1;
   }
   size_t n = sz > 0 ? fread(g_read_buf, 1, (size_t)sz, fp) : 0;
+  int io_err = ferror(fp);
   fclose(fp);
+  if (io_err || n != (size_t)sz) {
+    free(g_read_buf);
+    g_read_buf = NULL;
+    g_read_len = 0;
+    return -1;
+  }
   g_read_buf[n] = 0;
   g_read_len = (int32_t)n;
   return g_read_len;

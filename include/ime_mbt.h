@@ -37,10 +37,18 @@ extern int32_t  ime_mbt_focus_out(uint64_t session_id);
 extern int32_t  ime_mbt_patch_json_len(void);
 extern int32_t  ime_mbt_patch_json_byte(int32_t index);
 extern int32_t  ime_mbt_clear_patch_json(void);
+extern int32_t  ime_mbt_async_begin(void);
+extern int32_t  ime_mbt_async_push_byte(int32_t byte);
+extern int32_t  ime_mbt_dispatch_async_response(uint64_t session_id, uint64_t ticket_id, uint64_t generation);
 
 /* Common C host helpers (platforms/common/ime_mbt_host.c) */
 int     ime_mbt_host_init(void);
 int32_t ime_mbt_take_patch_json(char *out_buf, size_t out_cap);
+int32_t ime_mbt_host_dispatch_async(
+    uint64_t session_id,
+    uint64_t ticket_id,
+    uint64_t generation,
+    const char *candidate_utf8);
 
 #ifdef __cplusplus
 }

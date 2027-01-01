@@ -2,6 +2,7 @@ import {
   "moonbitlang/core/env",
   "f4ah6o/ime" @core,
   "f4ah6o/ime/encoding",
+  "f4ah6o/ime/protocol",
   "f4ah6o/ime/headless",
   "f4ah6o/ime/examples/romaji_kana",
   "f4ah6o/ime/examples/skk",

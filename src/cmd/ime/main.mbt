@@ -163,6 +163,28 @@ fn cmd_install(prefix : String) -> Int {
 }
 
 ///|
+fn is_safe_path_segment(s : String) -> Bool {
+  if s.length() == 0 || s == "." || s == ".." {
+    return false
+  }
+  let mut prev_dot = false
+  for c in s {
+    if c == '/' || c == '\\' || c == '\u{00}' {
+      return false
+    }
+    if c == '.' {
+      if prev_dot {
+        return false
+      }
+      prev_dot = true
+    } else {
+      prev_dot = false
+    }
+  }
+  true
+}
+
+///|
 fn cmd_package(project_dir : String, out_dir : String) -> Int {
   let toml_text = match read_text_file(project_dir + "/ime.toml") {
     Some(c) => c
@@ -172,19 +194,23 @@ fn cmd_package(project_dir : String, out_dir : String) -> Int {
     }
   }
   let cfg = parse_ime_toml(toml_text)
+  if !is_safe_path_segment(cfg.name) || !is_safe_path_segment(cfg.version) {
+    println("error: unsafe package name or version in ime.toml")
+    return 1
+  }
   let bundle_dir = out_dir + "/" + cfg.name + "-" + cfg.version
   if c_mkdir_p(to_c_string(bundle_dir)) != 1 {
     println("error: failed to create bundle dir: " + bundle_dir)
     return 1
   }
   let manifest =
-    "{\"name\":\"" +
-    cfg.name +
-    "\",\"version\":\"" +
-    cfg.version +
-    "\",\"engine\":\"" +
-    cfg.engine +
-    "\"}\n"
+    "{\"name\":" +
+    @protocol.json_quote(cfg.name) +
+    ",\"version\":" +
+    @protocol.json_quote(cfg.version) +
+    ",\"engine\":" +
+    @protocol.json_quote(cfg.engine) +
+    "}\n"
   if !write_text_file(bundle_dir + "/manifest.json", manifest) ||
     !write_text_file(bundle_dir + "/ime.toml", toml_text) {
     println("error: failed to write package files")

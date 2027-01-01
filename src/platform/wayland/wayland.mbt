@@ -69,13 +69,15 @@ pub fn WaylandImBridge::apply_patch(
     Some(d) => {
       let text = self.pending_surrounding.text
       let cur = self.pending_surrounding.cursor_utf16
+      let safe_before = if d.before_utf16 < 0 { 0 } else { d.before_utf16 }
+      let safe_after = if d.after_utf16 < 0 { 0 } else { d.after_utf16 }
       let before_u16 = @encoding.clamp_utf16_to_scalar_boundary(
         text,
-        cur - d.before_utf16,
+        cur - safe_before,
       )
       let after_u16 = @encoding.clamp_utf16_to_scalar_boundary(
         text,
-        cur + d.after_utf16,
+        cur + safe_after,
       )
       let cur_u8 = @encoding.utf16_to_utf8_offset(text, cur)
       let before_u8 = cur_u8 - @encoding.utf16_to_utf8_offset(text, before_u16)

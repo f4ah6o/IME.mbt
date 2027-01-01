@@ -38,3 +38,17 @@ int32_t ime_mbt_take_patch_json(char *out_buf, size_t out_cap) {
   ime_mbt_clear_patch_json();
   return (int32_t)copy_len;
 }
+
+int32_t ime_mbt_host_dispatch_async(
+    uint64_t session_id,
+    uint64_t ticket_id,
+    uint64_t generation,
+    const char *candidate_utf8) {
+  ime_mbt_async_begin();
+  if (candidate_utf8 != NULL) {
+    for (const unsigned char *p = (const unsigned char *)candidate_utf8; *p != '\0'; ++p) {
+      ime_mbt_async_push_byte((int32_t)(*p));
+    }
+  }
+  return ime_mbt_dispatch_async_response(session_id, ticket_id, generation);
+}

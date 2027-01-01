@@ -41,7 +41,27 @@ int main(void) {
   /* Buffer cleared after take_patch_json */
   assert(ime_mbt_patch_json_len() == 0);
 
+  /* Async response dispatch: stale generation discarded, current generation applied */
+  assert(ime_mbt_select_engine(IME_MBT_ENGINE_AI_IME) == 1);
+  int32_t len_ai = ime_mbt_on_key_xkb(sid, 0x0061, 0); /* 'a' -> gen 4 */
+  assert(len_ai > 0);
+  assert(ime_mbt_take_patch_json(buf, sizeof(buf)) == len_ai);
+  uint64_t cur_gen = ime_mbt_generation(sid);
+  assert(cur_gen == 4);
+
+  /* Stale generation (cur_gen - 1) must be discarded */
+  int32_t len_stale = ime_mbt_host_dispatch_async(sid, 1, cur_gen - 1, "stale-cand");
+  assert(len_stale > 0);
+  assert(ime_mbt_take_patch_json(buf, sizeof(buf)) == len_stale);
+  assert(strstr(buf, "stale-cand") == NULL);
+
+  /* Fresh generation (cur_gen) must be applied */
+  int32_t len_fresh = ime_mbt_host_dispatch_async(sid, 2, cur_gen, "fresh-cand");
+  assert(len_fresh > 0);
+  assert(ime_mbt_take_patch_json(buf, sizeof(buf)) == len_fresh);
+  assert(strstr(buf, "fresh-cand") != NULL);
+
   assert(ime_mbt_destroy_session(sid) == 1);
-  printf("C ABI round-trip PASS: moonbit_init -> on_key_xkb -> take_patch_json\n");
+  printf("C ABI round-trip PASS: moonbit_init -> on_key_xkb -> async_response -> take_patch_json\n");
   return 0;
 }

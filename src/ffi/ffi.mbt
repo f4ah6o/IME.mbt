@@ -6,6 +6,7 @@ priv struct FfiRuntime {
   ai : @ai_ime.AiIme
   mut active_engine : Int
   mut last_patch_utf8 : Bytes
+  mut async_buf : Array[Byte]
 }
 
 ///|
@@ -16,6 +17,7 @@ let rt : FfiRuntime = {
   ai: @ai_ime.AiIme::new(),
   active_engine: 0,
   last_patch_utf8: Bytes::make(0, b'\x00'),
+  async_buf: [],
 }
 
 ///|
@@ -186,4 +188,45 @@ pub fn ime_mbt_patch_json_byte(index : Int) -> Int {
 pub fn ime_mbt_clear_patch_json() -> Int {
   rt.last_patch_utf8 = Bytes::make(0, b'\x00')
   1
+}
+
+///|
+#export_name("ime_mbt_async_begin")
+pub fn ime_mbt_async_begin() -> Int {
+  rt.async_buf = []
+  1
+}
+
+///|
+#export_name("ime_mbt_async_push_byte")
+pub fn ime_mbt_async_push_byte(byte : Int) -> Int {
+  rt.async_buf.push((byte & 0xFF).to_byte())
+  rt.async_buf.length()
+}
+
+///|
+#export_name("ime_mbt_dispatch_async_response")
+pub fn ime_mbt_dispatch_async_response(
+  session_id : UInt64,
+  ticket_id : UInt64,
+  generation : UInt64,
+) -> Int {
+  let bytes = Bytes::from_array(rt.async_buf)
+  rt.async_buf = []
+  let text = @encoding.utf8_bytes_to_string(bytes)
+  let list = if text.length() > 0 {
+    @ime.CandidateList::new([@ime.Candidate::new(text, label="1")], selected_index=0)
+  } else {
+    @ime.CandidateList::empty()
+  }
+  let resp : @ime.AsyncResponse = {
+    ticket: { ticket_id, session_id, generation, payload: "" },
+    patch: { ..@ime.TurnPatch::noop(), consumed: true, candidates: Some(list) },
+  }
+  let patch = match rt.active_engine {
+    1 => rt.manager.dispatch_async_response(rt.skk, resp)
+    2 => rt.manager.dispatch_async_response(rt.ai, resp)
+    _ => rt.manager.dispatch_async_response(rt.romaji, resp)
+  }
+  store_patch(patch)
 }
