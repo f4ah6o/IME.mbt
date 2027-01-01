@@ -27,13 +27,15 @@ target_link_libraries(ime-mbt-fcitx5 PRIVATE
 )
 
 if(IME_MBT_FFI_C AND IME_MBT_MOON_HOME)
-  target_sources(ime-mbt-fcitx5 PRIVATE
-    "${IME_MBT_FFI_C}"
-    "${IME_MBT_MOON_HOME}/lib/runtime.c"
-  )
-  target_include_directories(ime-mbt-fcitx5 PRIVATE "${IME_MBT_MOON_HOME}/include")
-  set_source_files_properties("${IME_MBT_FFI_C}" "${IME_MBT_MOON_HOME}/lib/runtime.c"
-    PROPERTIES COMPILE_OPTIONS "-fPIC;-Wno-unused-variable;-Wno-unused-parameter;-Wno-unused-function")
+  file(GLOB_RECURSE IME_MBT_RUNTIME_C "${IME_MBT_MOON_HOME}/lib/*runtime*.c")
+  if(IME_MBT_RUNTIME_C)
+    target_sources(ime-mbt-fcitx5 PRIVATE "${IME_MBT_FFI_C}" ${IME_MBT_RUNTIME_C})
+    target_include_directories(ime-mbt-fcitx5 PRIVATE "${IME_MBT_MOON_HOME}/include")
+    set_source_files_properties("${IME_MBT_FFI_C}" ${IME_MBT_RUNTIME_C}
+      PROPERTIES COMPILE_OPTIONS "-fPIC;-Wno-unused-variable;-Wno-unused-parameter;-Wno-unused-function")
+  elseif(IME_MBT_FFI_LIB)
+    target_link_libraries(ime-mbt-fcitx5 PRIVATE "${IME_MBT_FFI_LIB}")
+  endif()
 elseif(IME_MBT_FFI_LIB)
   target_link_libraries(ime-mbt-fcitx5 PRIVATE "${IME_MBT_FFI_LIB}")
 endif()
