@@ -343,11 +343,11 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
         auto list = std::make_unique<fcitx::CommonCandidateList>();
         list->setPageSize(9);
         for (const std::string &cand : texts) {
-          list->append<fcitx::CandidateWord>(fcitx::Text(cand));
+          list->append<fcitx::DisplayOnlyCandidateWord>(fcitx::Text(cand));
         }
         int selected = 0;
         if (extract_json_int(candidates_obj, "selected", selected) && selected >= 0) {
-          list->setCursorPosition(selected);
+          list->setGlobalCursorIndex(selected);
         }
         panel.setCandidateList(std::move(list));
       } else {
