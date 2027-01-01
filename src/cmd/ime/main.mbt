@@ -82,21 +82,21 @@ fn cmd_run(engine : String, keys : String) -> Int {
     "skk" => {
       let host = @headless.HeadlessHost::new(@skk.SkkIme::new())
       host.type_text(keys)
-      let _ = host.send_key(@ime.KeyEvent::new(@ime.KeyCode::Enter))
+      let _ = host.send_key(@core.KeyEvent::new(@core.KeyCode::Enter))
       println("committed=" + host.committed_text())
       0
     }
     "ai" => {
       let host = @headless.HeadlessHost::new(@ai_ime.AiIme::new())
       host.type_text(keys)
-      let _ = host.send_key(@ime.KeyEvent::new(@ime.KeyCode::Enter))
+      let _ = host.send_key(@core.KeyEvent::new(@core.KeyCode::Enter))
       println("committed=" + host.committed_text())
       0
     }
     _ => {
       let host = @headless.HeadlessHost::new(@romaji_kana.RomajiKanaIme::new())
       host.type_text(keys)
-      let _ = host.send_key(@ime.KeyEvent::new(@ime.KeyCode::Enter))
+      let _ = host.send_key(@core.KeyEvent::new(@core.KeyCode::Enter))
       println("committed=" + host.committed_text())
       0
     }

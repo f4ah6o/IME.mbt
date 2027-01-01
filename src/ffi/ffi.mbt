@@ -1,5 +1,5 @@
 ///|
-struct FfiRuntime {
+priv struct FfiRuntime {
   manager : @ime.SessionManager
   romaji : @romaji_kana.RomajiKanaIme
   skk : @skk.SkkIme
@@ -15,7 +15,7 @@ let rt : FfiRuntime = {
   skk: @skk.SkkIme::new(),
   ai: @ai_ime.AiIme::new(),
   active_engine: 0,
-  last_patch_utf8: Bytes::new(0),
+  last_patch_utf8: Bytes::make(0, b'\x00'),
 }
 
 ///|
@@ -184,6 +184,6 @@ pub fn ime_mbt_patch_json_byte(index : Int) -> Int {
 ///|
 #export_name("ime_mbt_clear_patch_json")
 pub fn ime_mbt_clear_patch_json() -> Int {
-  rt.last_patch_utf8 = Bytes::new(0)
+  rt.last_patch_utf8 = Bytes::make(0, b'\x00')
   1
 }
