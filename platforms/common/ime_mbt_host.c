@@ -162,6 +162,8 @@ int32_t ime_mbt_host_set_surrounding_utf8(
     const char *utf8,
     int32_t cursor_byte,
     int32_t anchor_byte) {
+  /* Exported MoonBit functions borrow Bytes arguments; MoonBit increfs the
+   * decoded string if it is retained. Release our temporary buffer here. */
   ime_mbt_bytes_t bytes = ime_mbt_host_bytes_from_utf8(utf8, -1);
   ime_mbt_session_set_surrounding_utf8(session_id, bytes, cursor_byte, anchor_byte);
   moonbit_decref(bytes);
@@ -173,6 +175,7 @@ int32_t ime_mbt_host_deliver_async(
     uint64_t ticket_id,
     uint64_t generation,
     const char *payload_utf8) {
+  /* Borrowed argument: the temporary payload buffer belongs to this wrapper. */
   ime_mbt_bytes_t bytes = ime_mbt_host_bytes_from_utf8(payload_utf8, -1);
   ime_mbt_session_deliver_async(
       session_id,

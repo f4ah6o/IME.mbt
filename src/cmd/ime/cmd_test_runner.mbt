@@ -50,11 +50,12 @@ fn run_builtin_scenario(
 }
 
 ///|
-fn run_scenarios_in(project_dir : String) -> (Int32, Int32) {
+fn run_scenarios_in(project_dir : String) -> (Int32, Int32, Int32) {
   let scenarios_dir = path_join(project_dir, "scenarios")
   let names = sort_strings(list_dir(scenarios_dir))
   let mut passed = 0
   let mut failed = 0
+  let mut skipped = 0
   let mut count = 0
   for name in names {
     if !name.has_suffix(".json") {
@@ -65,17 +66,27 @@ fn run_scenarios_in(project_dir : String) -> (Int32, Int32) {
     match read_text(path) {
       Some(json) => {
         let engine = scenario_engine(json)
-        let report = run_builtin_scenario(json, engine)
-        if report.passed {
-          passed = passed + 1
+        if engine == "project" {
+          // The CLI binary cannot dynamically load a project's MoonBit engine;
+          // scenarios tagged "project" are executed against it by
+          // `moon test` via the generated src/scenarios_wbtest.mbt.
+          skipped = skipped + 1
           println(
-            "  PASS  \{name}  (\{report.steps_run} steps, engine=\{engine})",
+            "  SKIP  \{name}  (engine=project; verified by moon test src)",
           )
         } else {
-          failed = failed + 1
-          println("  FAIL  \{name}  (engine=\{engine})")
-          for failure in report.failures {
-            println("        - \{failure}")
+          let report = run_builtin_scenario(json, engine)
+          if report.passed {
+            passed = passed + 1
+            println(
+              "  PASS  \{name}  (\{report.steps_run} steps, engine=\{engine})",
+            )
+          } else {
+            failed = failed + 1
+            println("  FAIL  \{name}  (engine=\{engine})")
+            for failure in report.failures {
+              println("        - \{failure}")
+            }
           }
         }
       }
@@ -88,7 +99,7 @@ fn run_scenarios_in(project_dir : String) -> (Int32, Int32) {
   if count == 0 {
     println("  (no scenarios/*.json found in \{scenarios_dir})")
   }
-  (passed, failed)
+  (passed, failed, skipped)
 }
 
 ///|
@@ -129,8 +140,10 @@ pub fn cmd_test(args : Array[String]) -> Int32 {
     println("[1/2] moon test skipped")
   }
   println("[2/2] scenarios")
-  let (passed, failed) = run_scenarios_in(project)
-  println("Summary: \{passed} scenario(s) passed, \{failed} failed")
+  let (passed, failed, skipped) = run_scenarios_in(project)
+  println(
+    "Summary: \{passed} passed, \{skipped} skipped (project engine via moon test), \{failed} failed",
+  )
   if failed > 0 {
     exit_code = 1
   }

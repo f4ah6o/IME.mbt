@@ -2,15 +2,7 @@
 Name=@IME_MBT_ID@
 Category=InputMethod
 Comment=Input method built with ime.mbt
-Library=lib@ADDON_LIBRARY@.so
+Library=lib@ADDON_LIBRARY@
 Type=SharedLibrary
 Version=0.1.0
-Configurable=False
-
-[InputMethod]
-Name=@IME_MBT_ID@
-Icon=input-keyboard
-Label=Mbt
-LangCode=ja
-Addon=@ADDON_LIBRARY@
 Configurable=False

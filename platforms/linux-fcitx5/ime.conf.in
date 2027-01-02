@@ -1,4 +1,7 @@
 [InputMethod]
 Name=@IME_MBT_ID@
-Icon=ime-mbt
+Icon=input-keyboard
+Label=Mbt
 LangCode=ja
+Addon=@IME_MBT_ID@
+Configurable=False

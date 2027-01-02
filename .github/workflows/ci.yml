@@ -96,6 +96,14 @@ jobs:
           grep -q 'ime_mbt_session_take_patch_json' "$RUNNER_TEMP/ffi_nm.txt"
       - name: Common C ABI test (ctest)
         run: sh tests/c_abi/run_c_abi_test.sh
+      - name: Common C ABI test with AddressSanitizer
+        run: |
+          set -euo pipefail
+          ARCHIVE="$(find _build/native/release/build -name 'ffi.a' | head -n 1)"
+          cc -std=c11 -g -O1 -fsanitize=address -I"$PWD/src/ffi/include" -I"$HOME/.moon/include" \
+            tests/c_abi/test_c_abi.c platforms/common/ime_mbt_host.c "$ARCHIVE" \
+            -lm -lpthread -ldl -o /tmp/test_c_abi_asan
+          ASAN_OPTIONS=detect_leaks=0 /tmp/test_c_abi_asan
       - name: Build Fcitx5 addon and verify exported factory symbol (nm)
         run: |
           set -euo pipefail

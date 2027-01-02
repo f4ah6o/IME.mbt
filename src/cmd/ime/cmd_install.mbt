@@ -43,19 +43,32 @@ fn ibus_component_xml(manifest : Manifest) -> String {
 
 ///|
 fn fcitx5_addon_conf(manifest : Manifest) -> String {
-  let lib = "libime_mbt_" + manifest.id.replace_all(old="-", new="_") + ".so"
+  // Fcitx5 appends FCITX_LIBRARY_SUFFIX (.so) to Library names, so the value
+  // must be the library base name without the suffix.
+  let lib = "libime_mbt_" + manifest.id.replace_all(old="-", new="_")
   [
     "[Addon]",
     "Name=\{manifest.name}",
+    "Category=InputMethod",
     "Comment=\{manifest.description}",
     "Library=\{lib}",
     "Type=SharedLibrary",
     "Version=\{manifest.version}",
+    "Configurable=False",
     "",
+  ].join("\n")
+}
+
+///|
+fn fcitx5_inputmethod_conf(manifest : Manifest) -> String {
+  [
     "[InputMethod]",
     "Name=\{manifest.id}",
-    "Icon=ime-mbt",
+    "Icon=input-keyboard",
+    "Label=Mbt",
     "LangCode=\{manifest.language}",
+    "Addon=\{manifest.id}",
+    "Configurable=False",
     "",
   ].join("\n")
 }
@@ -129,11 +142,13 @@ fn linux_install_script(manifest : Manifest) -> String {
     "#!/bin/sh",
     "set -eu",
     "HERE=$(CDPATH= cd -- \"$(dirname -- \"$0\")\" && pwd)",
-    "LIBDIR=\"${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5/addon\"",
-    "SO_DIR=\"${XDG_DATA_HOME:-$HOME/.local/lib}/fcitx5\"",
+    "ADDON_DIR=\"${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5/addon\"",
+    "IM_DIR=\"${XDG_DATA_HOME:-$HOME/.local/share}/fcitx5/inputmethod\"",
+    "SO_DIR=\"$HOME/.local/lib/fcitx5\"",
     "IBUS_DIR=\"${XDG_DATA_HOME:-$HOME/.local/share}/ibus/component\"",
-    "mkdir -p \"$LIBDIR\" \"$SO_DIR\" \"$IBUS_DIR\"",
-    "cp \"$HERE/share/fcitx5/\{manifest.id}.conf\" \"$LIBDIR/\"",
+    "mkdir -p \"$ADDON_DIR\" \"$IM_DIR\" \"$SO_DIR\" \"$IBUS_DIR\"",
+    "cp \"$HERE/share/fcitx5/addon/\{manifest.id}.conf\" \"$ADDON_DIR/\"",
+    "cp \"$HERE/share/fcitx5/inputmethod/\{manifest.id}.conf\" \"$IM_DIR/\"",
     "if [ -f \"$HERE/lib/\{so_name}\" ]; then cp \"$HERE/lib/\{so_name}\" \"$SO_DIR/\"; fi",
     "cp \"$HERE/share/ibus/component/\{manifest.id}.xml\" \"$IBUS_DIR/\"",
     "echo 'Installed \{manifest.name}. Restart Fcitx5/IBus and add it in the input method settings.'",
@@ -189,7 +204,10 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         )
         println("  plan: cmake --build \{project}/build/fcitx5")
         println(
-          "  plan: install addon to \{home}/.local/share/fcitx5/addon/\{manifest.id}.conf",
+          "  plan: install addon config to \{home}/.local/share/fcitx5/addon/\{manifest.id}.conf",
+        )
+        println(
+          "  plan: install input method config to \{home}/.local/share/fcitx5/inputmethod/\{manifest.id}.conf",
         )
         println(
           "  plan: install library to \{home}/.local/lib/fcitx5/\{so_lib_name}",
@@ -264,12 +282,19 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         return 1
       }
       let addon_dir = path_join(home, ".local/share/fcitx5/addon")
+      let inputmethod_dir = path_join(home, ".local/share/fcitx5/inputmethod")
       let lib_dir = path_join(home, ".local/lib/fcitx5")
       ignore(ensure_dir(addon_dir))
+      ignore(ensure_dir(inputmethod_dir))
       ignore(ensure_dir(lib_dir))
       let conf_path = path_join(addon_dir, manifest.id + ".conf")
       if !write_text(conf_path, fcitx5_addon_conf(manifest)) {
         println("error: cannot write \{conf_path}")
+        return 1
+      }
+      let im_conf_path = path_join(inputmethod_dir, manifest.id + ".conf")
+      if !write_text(im_conf_path, fcitx5_inputmethod_conf(manifest)) {
+        println("error: cannot write \{im_conf_path}")
         return 1
       }
       let so_name = so_lib_name
@@ -282,6 +307,7 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         )
       }
       println("Installed Fcitx5 addon: \{conf_path}")
+      println("Installed Fcitx5 input method: \{im_conf_path}")
     }
     "ibus" => {
       let dir = path_join(home, ".local/share/ibus/component")
