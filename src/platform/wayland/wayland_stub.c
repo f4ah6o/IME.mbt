@@ -592,6 +592,14 @@ void wl_ime_disconnect(void) {
   display = 0;
   registry = compositor = seat = im_manager = im = grab = vk_manager = vk = popup_surface = wl_surface = 0;
   active = 0;
+  done_serial = 0;
+  mods_bits = 0;
+  for (int32_t i = 0; i < event_count; i++) {
+    int32_t idx = (event_head + i) % WL_EVENT_CAPACITY;
+    if (event_queue[idx].text) free(event_queue[idx].text);
+    event_queue[idx].text = 0;
+  }
+  event_head = event_tail = event_count = 0;
   if (xkb_state && p_xkb_state_unref) p_xkb_state_unref(xkb_state);
   if (xkb_keymap && p_xkb_keymap_unref) p_xkb_keymap_unref(xkb_keymap);
   if (xkb_context && p_xkb_context_unref) p_xkb_context_unref(xkb_context);

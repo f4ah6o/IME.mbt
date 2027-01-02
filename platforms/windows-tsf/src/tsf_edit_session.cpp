@@ -98,8 +98,6 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
   } else if (edit.has_preedit && !edit.preedit.empty()) {
     ITfRange *range = nullptr;
     if (!composition_) {
-      selection.range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
-      selection.range->Collapse(ec, TF_ANCHOR_END);
       ITfContextComposition *composition_factory = nullptr;
       if (SUCCEEDED(ctx->QueryInterface(IID_ITfContextComposition,
                                         reinterpret_cast<void **>(&composition_factory))) &&
@@ -134,7 +132,14 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
       }
       range->Release();
     }
-  } else if (edit.has_preedit && composition_) {
+  } else if (composition_) {
+    // Cancellation / Backspace-to-empty / Escape: remove any pending preedit
+    // text from the document before closing the composition.
+    ITfRange *range = nullptr;
+    if (SUCCEEDED(composition_->GetRange(&range)) && range) {
+      range->SetText(ec, 0, L"", 0);
+      range->Release();
+    }
     composition_->EndComposition(ec);
     composition_->Release();
     composition_ = nullptr;

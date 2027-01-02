@@ -116,7 +116,7 @@ fn ibus_flush_turn(session : @ime.Session[@romaji.RomajiIME]) -> Unit {
           ibus_ime_update_preedit(
             bytes,
             @encoding.utf8_length(text),
-            p.cursor_utf8(),
+            p.cursor_char,
             1,
           )
         }
@@ -128,7 +128,9 @@ fn ibus_flush_turn(session : @ime.Session[@romaji.RomajiIME]) -> Unit {
       match patch.candidates {
         Some(list) => {
           let page_size = list.page_size
-          let cursor_pos = list.selected - list.current_page() * page_size
+          // IBus computes the displayed page from cursor_pos / page_size, so
+          // send the global selected index rather than a page-local one.
+          let cursor_pos = list.selected
           ibus_ime_lookup_begin(
             page_size,
             cursor_pos,
@@ -223,11 +225,8 @@ fn main {
           let text = @encoding.utf8_to_string(ibus_event_text())
           let cursor = ibus_ime_event_u32(0)
           let anchor = ibus_ime_event_u32(1)
-          let st = @ime.SurroundingText::from_utf8(
-            text,
-            cursor,
-            anchor_byte=anchor,
-          )
+          // IBus reports cursor/anchor as Unicode character offsets.
+          let st = @ime.SurroundingText::new(text, cursor, anchor_char=anchor)
           session.on_surrounding_text(st)
           ibus_flush_turn(session)
         }
@@ -252,10 +251,19 @@ fn main {
           }
           let _ = page
         }
-        9 => {
-          session.select_candidate(ibus_ime_event_u32(0))
-          ibus_flush_turn(session)
-        }
+        9 =>
+          // CandidateClicked index is relative to the current page.
+          match session.candidates() {
+            Some(list) => {
+              let index = list.current_page() * list.page_size +
+                ibus_ime_event_u32(0)
+              if index >= 0 && index < list.items.length() {
+                session.select_candidate(index)
+                ibus_flush_turn(session)
+              }
+            }
+            None => ()
+          }
         _ => ()
       }
       ibus_ime_event_pop()
