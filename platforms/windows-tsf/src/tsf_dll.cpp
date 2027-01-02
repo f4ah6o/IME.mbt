@@ -245,7 +245,7 @@ STDMETHODIMP CImeTextService::OnTestKeyDown(ITfContext *, WPARAM wParam, LPARAM,
   // OnKeyDown would forward them. Once composing, claim editing keys too.
   bool is_letter = (wParam >= 'A' && wParam <= 'Z');
   bool is_mode_key = (wParam == VK_KANA || wParam == VK_CONVERT || wParam == VK_NONCONVERT ||
-                      wParam == VK_OEM_AUTO || wParam == VK_OEM_ENLW || wParam == VK_DBE_ALPHANUMERIC);
+                      wParam == VK_OEM_AUTO || wParam == VK_OEM_ENLW || wParam == 0x0F0 /* VK_DBE_ALPHANUMERIC */);
   bool handled = false;
   if (is_letter || is_mode_key) {
     handled = true;
