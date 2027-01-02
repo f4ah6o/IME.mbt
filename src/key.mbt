@@ -303,8 +303,8 @@ pub fn KeyEvent::from_win32_vk(
         0x2E => Delete
         0x1C | 0x18 => Convert
         0x1D | 0x17 => NonConvert
-        0x15 => Kana
-        0x19 => Eisu
+        0x15 | 0xF2 => Kana
+        0x19 | 0xF0 => Eisu
         0xF3 | 0xF4 => ZenHan
         0x70 => F(1)
         0x71 => F(2)

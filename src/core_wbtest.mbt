@@ -78,6 +78,11 @@ test "key normalization from xkb win32 and macos" {
   )
   assert_eq(KeyEvent::from_win32_vk(0x1CU).key, Convert)
   assert_eq(KeyEvent::from_win32_vk(0x1DU).key, NonConvert)
+  // JIS 106/109 mode keys: VK_KANA/VK_DBE_HIRAGANA -> Kana, VK_KANJI/VK_DBE_ALPHANUMERIC -> Eisu.
+  assert_eq(KeyEvent::from_win32_vk(0x15U).key, Kana)
+  assert_eq(KeyEvent::from_win32_vk(0xF2U).key, Kana)
+  assert_eq(KeyEvent::from_win32_vk(0x19U).key, Eisu)
+  assert_eq(KeyEvent::from_win32_vk(0xF0U).key, Eisu)
   assert_eq(KeyEvent::from_win32_vk(0x70U).key, F(1))
   assert_eq(KeyEvent::from_win32_vk(0x7BU).key, F(12))
   assert_eq(KeyEvent::from_macos_keycode(0x00U).key, Char('a'))

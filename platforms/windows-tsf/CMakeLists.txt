@@ -47,6 +47,92 @@ endif()
 
 # ffi.lib already bundles the MoonBit runtime objects.
 
+# ---- Project-specific TSF CLSID / profile GUID from ime.toml ----
+set(IME_MBT_CLSID_GUID "7A5B1C2D-3E4F-4A5B-8C6D-7E8F90123456")
+set(IME_MBT_PROFILE_GUID "8B6C2D3E-4F50-4B6C-9D7E-8F90A1234567")
+if(EXISTS "${IME_MBT_PROJECT}/ime.toml")
+  file(READ "${IME_MBT_PROJECT}/ime.toml" IME_MBT_TOML)
+  string(REGEX MATCH "tsf_clsid *= *\"\\{?([0-9A-Fa-f-]+)\\}?\"" _match "${IME_MBT_TOML}")
+  if(CMAKE_MATCH_1)
+    set(IME_MBT_CLSID_GUID "${CMAKE_MATCH_1}")
+  endif()
+  string(REGEX MATCH "tsf_profile_guid *= *\"\\{?([0-9A-Fa-f-]+)\\}?\"" _match "${IME_MBT_TOML}")
+  if(CMAKE_MATCH_1)
+    set(IME_MBT_PROFILE_GUID "${CMAKE_MATCH_1}")
+  endif()
+endif()
+
+function(ime_mbt_hex out value width)
+  set(digits "0123456789ABCDEF")
+  set(result "")
+  math(EXPR v "${value}")
+  math(EXPR last "${width} - 1")
+  foreach(i RANGE 0 ${last})
+    math(EXPR idx "${v} % 16")
+    string(SUBSTRING "${digits}" ${idx} 1 digit)
+    set(result "${digit}${result}")
+    math(EXPR v "${v} / 16")
+  endforeach()
+  set(${out} "0x${result}" PARENT_SCOPE)
+endfunction()
+
+function(ime_mbt_hex_bytes out hexstr)
+  string(LENGTH "${hexstr}" len)
+  math(EXPR count "${len} / 2")
+  math(EXPR last "${count} - 1")
+  set(result "")
+  foreach(i RANGE ${last})
+    math(EXPR j "${i} * 2")
+    string(SUBSTRING "${hexstr}" ${j} 2 pair)
+    math(EXPR v "0x${pair}")
+    ime_mbt_hex(formatted ${v} 2)
+    list(APPEND result "${formatted}")
+  endforeach()
+  string(JOIN ", " joined ${result})
+  set(${out} "${joined}" PARENT_SCOPE)
+endfunction()
+
+function(ime_mbt_guid_initializer out guid)
+  string(REGEX REPLACE "[{}]" "" g "${guid}")
+  string(REPLACE "-" ";" parts "${g}")
+  list(LENGTH parts n)
+  if(NOT n EQUAL 5)
+    message(FATAL_ERROR "Invalid GUID '${guid}' in ime.toml")
+  endif()
+  list(GET parts 0 p0)
+  list(GET parts 1 p1)
+  list(GET parts 2 p2)
+  list(GET parts 3 p3)
+  list(GET parts 4 p4)
+  string(LENGTH "${p0}" l0)
+  string(LENGTH "${p1}" l1)
+  string(LENGTH "${p2}" l2)
+  string(LENGTH "${p3}" l3)
+  string(LENGTH "${p4}" l4)
+  if(NOT l0 EQUAL 8 OR NOT l1 EQUAL 4 OR NOT l2 EQUAL 4 OR NOT l3 EQUAL 4 OR NOT l4 EQUAL 12)
+    message(FATAL_ERROR "Invalid GUID '${guid}' in ime.toml")
+  endif()
+  math(EXPR d1 "0x${p0}")
+  math(EXPR d2 "0x${p1}")
+  math(EXPR d3 "0x${p2}")
+  ime_mbt_hex(s1 ${d1} 8)
+  ime_mbt_hex(s2 ${d2} 4)
+  ime_mbt_hex(s3 ${d3} 4)
+  ime_mbt_hex_bytes(b1 "${p3}")
+  ime_mbt_hex_bytes(b2 "${p4}")
+  set(${out} "{${s1}, ${s2}, ${s3}, {${b1}, ${b2}}}" PARENT_SCOPE)
+endfunction()
+
+ime_mbt_guid_initializer(IME_MBT_CLSID_INIT_VALUE "${IME_MBT_CLSID_GUID}")
+ime_mbt_guid_initializer(IME_MBT_PROFILE_GUID_INIT_VALUE "${IME_MBT_PROFILE_GUID}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/ime_mbt_generated_ids.h"
+  "/* Generated from ${IME_MBT_PROJECT}/ime.toml - do not edit. */\n"
+  "#ifndef IME_MBT_GENERATED_IDS_H\n"
+  "#define IME_MBT_GENERATED_IDS_H\n"
+  "#define IME_MBT_CLSID_INIT ${IME_MBT_CLSID_INIT_VALUE}\n"
+  "#define IME_MBT_PROFILE_GUID_INIT ${IME_MBT_PROFILE_GUID_INIT_VALUE}\n"
+  "#endif\n")
+
 add_library(ime_mbt_tsf SHARED
   src/tsf_dll.cpp
   src/tsf_edit_session.cpp
@@ -54,6 +140,7 @@ add_library(ime_mbt_tsf SHARED
   ime_mbt.def)
 
 target_include_directories(ime_mbt_tsf PRIVATE
+  "${CMAKE_CURRENT_BINARY_DIR}"
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${IME_MBT_ROOT}/src/ffi/include"
   "${MOON_HOME}/include")
