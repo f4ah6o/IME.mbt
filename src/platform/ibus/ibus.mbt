@@ -39,12 +39,16 @@ extern "C" fn ibus_ime_hide_candidates() -> Unit = "ibus_ime_hide_candidates"
 extern "C" fn ibus_ime_commit_text(text : Bytes, len : Int32) -> Unit = "ibus_ime_commit_text"
 
 ///|
-#borrow(text)
+#borrow(text, starts, ends, kinds)
 extern "C" fn ibus_ime_update_preedit(
   text : Bytes,
   len : Int32,
   cursor : Int32,
   visible : Int32,
+  starts : Bytes,
+  ends : Bytes,
+  kinds : Bytes,
+  count : Int32,
 ) -> Unit = "ibus_ime_update_preedit"
 
 ///|
@@ -66,6 +70,166 @@ fn ibus_utf8_cstr(text : String) -> Bytes {
   let arr = @encoding.string_to_utf8(text).to_array()
   arr.push(b'\x00')
   Bytes::from_array(arr)
+}
+
+///|
+/// Append a little-endian Int32 to a byte buffer. The C shim decodes the
+/// parallel starts/ends buffers as little-endian int32 values, avoiding ABI
+/// assumptions about MoonBit's Int32 array layout or host endianness.
+fn ibus_push_i32_le(out : Array[Byte], value : Int32) -> Unit {
+  out.push((value & 0xFF).to_byte())
+  out.push(((value >> 8) & 0xFF).to_byte())
+  out.push(((value >> 16) & 0xFF).to_byte())
+  out.push(((value >> 24) & 0xFF).to_byte())
+}
+
+///|
+/// Build IBus preedit attributes from styled segments. Offsets are Unicode
+/// scalar indices into the plain text, as IBusAttribute expects. Active,
+/// Highlight and Selection segments get a thick underline (kind 1); other
+/// styled segments get a single underline (kind 0); None segments get none.
+fn ibus_preedit_attrs(
+  p : @ime.Preedit,
+) -> (Bytes, Bytes, Bytes, Int32) {
+  let starts : Array[Byte] = []
+  let ends : Array[Byte] = []
+  let kinds : Array[Byte] = []
+  let mut offset = 0
+  let mut count = 0
+  for seg in p.segments {
+    let len = seg.text.char_length()
+    match seg.style {
+      @ime.PreeditStyle::None => ()
+      @ime.PreeditStyle::Default => ()
+      style => {
+        if len > 0 {
+          let thick = match style {
+            @ime.PreeditStyle::Active
+            | @ime.PreeditStyle::Highlight
+            | @ime.PreeditStyle::Selection => 1
+            _ => 0
+          }
+          ibus_push_i32_le(starts, offset)
+          ibus_push_i32_le(ends, offset + len)
+          kinds.push(thick.to_byte())
+          count = count + 1
+        }
+      }
+    }
+    offset = offset + len
+  }
+  (Bytes::from_array(starts), Bytes::from_array(ends), Bytes::from_array(kinds), count)
+}
+
+///|
+/// Engine variants selectable with IME_MBT_ENGINE. Mirrors the native FFI
+/// dispatch so every bundled engine works in the IBus daemon.
+priv enum IbusEngine {
+  Romaji(@romaji.RomajiIME)
+  Skk(@skk.SkkIME)
+  Ai(@ai.AiIME)
+  Mime(@mime.MimeIME)
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_key(self, event, cx) {
+  match self {
+    IbusEngine::Romaji(im) => @ime.InputMethod::on_key(im, event, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_key(im, event, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_key(im, event, cx)
+    IbusEngine::Mime(im) => @ime.InputMethod::on_key(im, event, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_activate(self, cx) {
+  match self {
+    IbusEngine::Romaji(im) => @ime.InputMethod::on_activate(im, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_activate(im, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_activate(im, cx)
+    IbusEngine::Mime(im) => @ime.InputMethod::on_activate(im, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_deactivate(self, cx) {
+  match self {
+    IbusEngine::Romaji(im) => @ime.InputMethod::on_deactivate(im, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_deactivate(im, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_deactivate(im, cx)
+    IbusEngine::Mime(im) => @ime.InputMethod::on_deactivate(im, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_reset(self, cx) {
+  match self {
+    IbusEngine::Romaji(im) => @ime.InputMethod::on_reset(im, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_reset(im, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_reset(im, cx)
+    IbusEngine::Mime(im) => @ime.InputMethod::on_reset(im, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_surrounding_text(self, text, cx) {
+  match self {
+    IbusEngine::Romaji(im) =>
+      @ime.InputMethod::on_surrounding_text(im, text, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
+    IbusEngine::Mime(im) =>
+      @ime.InputMethod::on_surrounding_text(im, text, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_candidate_select(self, index, cx) {
+  match self {
+    IbusEngine::Romaji(im) =>
+      @ime.InputMethod::on_candidate_select(im, index, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_candidate_select(im, index, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_candidate_select(im, index, cx)
+    IbusEngine::Mime(im) =>
+      @ime.InputMethod::on_candidate_select(im, index, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_async_result(self, result, cx) {
+  match self {
+    IbusEngine::Romaji(im) => @ime.InputMethod::on_async_result(im, result, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_async_result(im, result, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_async_result(im, result, cx)
+    IbusEngine::Mime(im) => @ime.InputMethod::on_async_result(im, result, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for IbusEngine with fn on_load_state(self, key, data, cx) {
+  match self {
+    IbusEngine::Romaji(im) =>
+      @ime.InputMethod::on_load_state(im, key, data, cx)
+    IbusEngine::Skk(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+    IbusEngine::Ai(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+    IbusEngine::Mime(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+  }
+}
+
+///|
+/// Pick the engine from IME_MBT_ENGINE (case-insensitive): mime, romaji, skk,
+/// or ai. Unknown or unset values fall back to the romaji-kana engine.
+fn ibus_select_engine() -> IbusEngine {
+  let name = match @env.get_env_var("IME_MBT_ENGINE") {
+    Some(value) => value.to_lower()
+    None => "romaji"
+  }
+  match name {
+    "mime" => IbusEngine::Mime(@mime.MimeIME::new())
+    "skk" => IbusEngine::Skk(@skk.SkkIME::new())
+    "ai" => IbusEngine::Ai(@ai.AiIME::new())
+    _ => IbusEngine::Romaji(@romaji.RomajiIME::new())
+  }
 }
 
 ///|
@@ -92,7 +256,7 @@ fn ibus_event_text() -> Bytes {
 }
 
 ///|
-fn ibus_flush_turn(session : @ime.Session[@romaji.RomajiIME]) -> Unit {
+fn ibus_flush_turn(session : @ime.Session[IbusEngine]) -> Unit {
   match session.take_output() {
     Some(output) => {
       let patch = @protocol.TurnPatch::from_output(output)
@@ -113,16 +277,30 @@ fn ibus_flush_turn(session : @ime.Session[@romaji.RomajiIME]) -> Unit {
         Some(p) => {
           let text = p.plain_text()
           let bytes = ibus_utf8_cstr(text)
+          let (starts, ends, kinds, attr_count) = ibus_preedit_attrs(p)
           ibus_ime_update_preedit(
             bytes,
             @encoding.utf8_length(text),
             p.cursor_char,
             1,
+            starts,
+            ends,
+            kinds,
+            attr_count,
           )
         }
         None => {
           let empty = ibus_utf8_cstr("")
-          ibus_ime_update_preedit(empty, 0, 0, 0)
+          ibus_ime_update_preedit(
+            empty,
+            0,
+            0,
+            0,
+            empty,
+            empty,
+            empty,
+            0,
+          )
         }
       }
       match patch.candidates {
@@ -171,7 +349,7 @@ fn main {
     )
     return
   }
-  let session = @ime.Session::new(@romaji.RomajiIME::new())
+  let session = @ime.Session::new(ibus_select_engine())
   let mut running = true
   let mut page = 0
   while running {

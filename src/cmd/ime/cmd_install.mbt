@@ -79,6 +79,7 @@ fn macos_info_plist(manifest : Manifest) -> String {
   let name = xml_escape(manifest.name)
   let version = xml_escape(manifest.version)
   let language = xml_escape(manifest.language)
+  let worker_cmd = xml_escape(manifest.worker_cmd)
   [
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
     "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">",
@@ -94,6 +95,7 @@ fn macos_info_plist(manifest : Manifest) -> String {
     "  <key>LSBackgroundOnly</key><true/>",
     "  <key>InputMethodConnectionName</key><string>\{bundle_id}.Connection</string>",
     "  <key>InputMethodServerControllerClass</key><string>ImeMbtController</string>",
+    "  <key>IMEWorkerCommand</key><string>\{worker_cmd}</string>",
     "  <key>TISInputSourceID</key><string>\{bundle_id}</string>",
     "  <key>TISIntendedLanguage</key><string>\{language}</string>",
     "  <key>ComponentInputModeDict</key>",

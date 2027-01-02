@@ -12,6 +12,7 @@ priv enum FfiEngine {
   Romaji(@romaji.RomajiIME)
   Skk(@skk.SkkIME)
   Ai(@ai.AiIME)
+  Mime(@mime.MimeIME)
 }
 
 ///|
@@ -20,6 +21,7 @@ impl @ime.InputMethod for FfiEngine with fn on_key(self, event, cx) {
     FfiEngine::Romaji(im) => @ime.InputMethod::on_key(im, event, cx)
     FfiEngine::Skk(im) => @ime.InputMethod::on_key(im, event, cx)
     FfiEngine::Ai(im) => @ime.InputMethod::on_key(im, event, cx)
+    FfiEngine::Mime(im) => @ime.InputMethod::on_key(im, event, cx)
   }
 }
 
@@ -29,6 +31,7 @@ impl @ime.InputMethod for FfiEngine with fn on_activate(self, cx) {
     FfiEngine::Romaji(im) => @ime.InputMethod::on_activate(im, cx)
     FfiEngine::Skk(im) => @ime.InputMethod::on_activate(im, cx)
     FfiEngine::Ai(im) => @ime.InputMethod::on_activate(im, cx)
+    FfiEngine::Mime(im) => @ime.InputMethod::on_activate(im, cx)
   }
 }
 
@@ -38,6 +41,7 @@ impl @ime.InputMethod for FfiEngine with fn on_deactivate(self, cx) {
     FfiEngine::Romaji(im) => @ime.InputMethod::on_deactivate(im, cx)
     FfiEngine::Skk(im) => @ime.InputMethod::on_deactivate(im, cx)
     FfiEngine::Ai(im) => @ime.InputMethod::on_deactivate(im, cx)
+    FfiEngine::Mime(im) => @ime.InputMethod::on_deactivate(im, cx)
   }
 }
 
@@ -47,6 +51,7 @@ impl @ime.InputMethod for FfiEngine with fn on_reset(self, cx) {
     FfiEngine::Romaji(im) => @ime.InputMethod::on_reset(im, cx)
     FfiEngine::Skk(im) => @ime.InputMethod::on_reset(im, cx)
     FfiEngine::Ai(im) => @ime.InputMethod::on_reset(im, cx)
+    FfiEngine::Mime(im) => @ime.InputMethod::on_reset(im, cx)
   }
 }
 
@@ -56,6 +61,7 @@ impl @ime.InputMethod for FfiEngine with fn on_surrounding_text(self, text, cx) 
     FfiEngine::Romaji(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
     FfiEngine::Skk(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
     FfiEngine::Ai(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
+    FfiEngine::Mime(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
   }
 }
 
@@ -66,6 +72,8 @@ impl @ime.InputMethod for FfiEngine with fn on_candidate_select(self, index, cx)
       @ime.InputMethod::on_candidate_select(im, index, cx)
     FfiEngine::Skk(im) => @ime.InputMethod::on_candidate_select(im, index, cx)
     FfiEngine::Ai(im) => @ime.InputMethod::on_candidate_select(im, index, cx)
+    FfiEngine::Mime(im) =>
+      @ime.InputMethod::on_candidate_select(im, index, cx)
   }
 }
 
@@ -75,6 +83,24 @@ impl @ime.InputMethod for FfiEngine with fn on_async_result(self, result, cx) {
     FfiEngine::Romaji(im) => @ime.InputMethod::on_async_result(im, result, cx)
     FfiEngine::Skk(im) => @ime.InputMethod::on_async_result(im, result, cx)
     FfiEngine::Ai(im) => @ime.InputMethod::on_async_result(im, result, cx)
+    FfiEngine::Mime(im) =>
+      @ime.InputMethod::on_async_result(im, result, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for FfiEngine with fn on_load_state(
+  self,
+  key,
+  data,
+  cx,
+) {
+  match self {
+    FfiEngine::Romaji(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+    FfiEngine::Skk(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+    FfiEngine::Ai(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+    FfiEngine::Mime(im) =>
+      @ime.InputMethod::on_load_state(im, key, data, cx)
   }
 }
 
@@ -91,6 +117,7 @@ fn ffi_make_engine(kind : Int32) -> FfiEngine {
   match kind {
     1 => FfiEngine::Skk(@skk.SkkIME::new())
     2 => FfiEngine::Ai(@ai.AiIME::new())
+    3 => FfiEngine::Mime(@mime.MimeIME::new())
     _ => FfiEngine::Romaji(@romaji.RomajiIME::new())
   }
 }
@@ -137,7 +164,7 @@ pub fn ime_mbt_engine_new() -> Int32 {
 }
 
 ///|
-/// Extended constructor: kind 0 = Romaji-Kana, 1 = SKK, 2 = AI.
+/// Extended constructor: kind 0 = Romaji-Kana, 1 = SKK, 2 = AI, 3 = MIME.
 #export_name("ime_mbt_engine_new_kind")
 pub fn ime_mbt_engine_new_kind(kind : Int32) -> Int32 {
   ffi_alloc_engine_slot(kind)
@@ -166,6 +193,9 @@ pub fn ime_mbt_session_new(engine_id : Int32) -> Int32 {
         FfiEngine::Romaji(_) => FfiEngine::Romaji(@romaji.RomajiIME::new())
         FfiEngine::Skk(_) => FfiEngine::Skk(@skk.SkkIME::new())
         FfiEngine::Ai(_) => FfiEngine::Ai(@ai.AiIME::new())
+        // Sessions forked from one MimeIME template share its learned
+        // HistoryStore, so persistence/learning carries across windows.
+        FfiEngine::Mime(im) => FfiEngine::Mime(im.fork_session())
       }
       ffi_alloc_session_slot(fresh)
     }
@@ -296,6 +326,24 @@ pub fn ime_mbt_session_deactivate(session_id : Int32) -> Unit {
 pub fn ime_mbt_session_reset(session_id : Int32) -> Unit {
   match ffi_session(session_id) {
     Some(s) => s.reset()
+    None => ()
+  }
+}
+
+///|
+/// Restore persisted state for a session (for example the MIME history blob).
+/// `key_utf8` is UTF-8 encoded; `data` is passed through to the engine.
+#export_name("ime_mbt_session_load_state")
+pub fn ime_mbt_session_load_state(
+  session_id : Int32,
+  key_utf8 : Bytes,
+  data : Bytes,
+) -> Unit {
+  match ffi_session(session_id) {
+    Some(s) => {
+      let key = @encoding.utf8_to_string(key_utf8)
+      s.load_state(key, data)
+    }
     None => ()
   }
 }

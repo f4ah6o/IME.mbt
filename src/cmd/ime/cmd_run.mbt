@@ -5,6 +5,7 @@ enum CliEngine {
   Romaji(@romaji.RomajiIME)
   Skk(@skk.SkkIME)
   Ai(@ai.AiIME)
+  Mime(@mime.MimeIME)
 }
 
 ///|
@@ -12,6 +13,7 @@ fn CliEngine::from_name(name : String) -> CliEngine {
   match name {
     "skk" => CliEngine::Skk(@skk.SkkIME::new())
     "ai" => CliEngine::Ai(@ai.AiIME::new())
+    "mime" => CliEngine::Mime(@mime.MimeIME::new())
     _ => CliEngine::Romaji(@romaji.RomajiIME::new())
   }
 }
@@ -22,6 +24,7 @@ impl @core.InputMethod for CliEngine with fn on_key(self, event, cx) {
     CliEngine::Romaji(im) => @core.InputMethod::on_key(im, event, cx)
     CliEngine::Skk(im) => @core.InputMethod::on_key(im, event, cx)
     CliEngine::Ai(im) => @core.InputMethod::on_key(im, event, cx)
+    CliEngine::Mime(im) => @core.InputMethod::on_key(im, event, cx)
   }
 }
 
@@ -31,6 +34,7 @@ impl @core.InputMethod for CliEngine with fn on_activate(self, cx) {
     CliEngine::Romaji(im) => @core.InputMethod::on_activate(im, cx)
     CliEngine::Skk(im) => @core.InputMethod::on_activate(im, cx)
     CliEngine::Ai(im) => @core.InputMethod::on_activate(im, cx)
+    CliEngine::Mime(im) => @core.InputMethod::on_activate(im, cx)
   }
 }
 
@@ -40,6 +44,7 @@ impl @core.InputMethod for CliEngine with fn on_deactivate(self, cx) {
     CliEngine::Romaji(im) => @core.InputMethod::on_deactivate(im, cx)
     CliEngine::Skk(im) => @core.InputMethod::on_deactivate(im, cx)
     CliEngine::Ai(im) => @core.InputMethod::on_deactivate(im, cx)
+    CliEngine::Mime(im) => @core.InputMethod::on_deactivate(im, cx)
   }
 }
 
@@ -49,6 +54,7 @@ impl @core.InputMethod for CliEngine with fn on_reset(self, cx) {
     CliEngine::Romaji(im) => @core.InputMethod::on_reset(im, cx)
     CliEngine::Skk(im) => @core.InputMethod::on_reset(im, cx)
     CliEngine::Ai(im) => @core.InputMethod::on_reset(im, cx)
+    CliEngine::Mime(im) => @core.InputMethod::on_reset(im, cx)
   }
 }
 
@@ -59,6 +65,7 @@ impl @core.InputMethod for CliEngine with fn on_surrounding_text(self, text, cx)
       @core.InputMethod::on_surrounding_text(im, text, cx)
     CliEngine::Skk(im) => @core.InputMethod::on_surrounding_text(im, text, cx)
     CliEngine::Ai(im) => @core.InputMethod::on_surrounding_text(im, text, cx)
+    CliEngine::Mime(im) => @core.InputMethod::on_surrounding_text(im, text, cx)
   }
 }
 
@@ -73,6 +80,8 @@ impl @core.InputMethod for CliEngine with fn on_candidate_select(
       @core.InputMethod::on_candidate_select(im, index, cx)
     CliEngine::Skk(im) => @core.InputMethod::on_candidate_select(im, index, cx)
     CliEngine::Ai(im) => @core.InputMethod::on_candidate_select(im, index, cx)
+    CliEngine::Mime(im) =>
+      @core.InputMethod::on_candidate_select(im, index, cx)
   }
 }
 
@@ -82,6 +91,24 @@ impl @core.InputMethod for CliEngine with fn on_async_result(self, result, cx) {
     CliEngine::Romaji(im) => @core.InputMethod::on_async_result(im, result, cx)
     CliEngine::Skk(im) => @core.InputMethod::on_async_result(im, result, cx)
     CliEngine::Ai(im) => @core.InputMethod::on_async_result(im, result, cx)
+    CliEngine::Mime(im) =>
+      @core.InputMethod::on_async_result(im, result, cx)
+  }
+}
+
+///|
+impl @core.InputMethod for CliEngine with fn on_load_state(
+  self,
+  key,
+  data,
+  cx,
+) {
+  match self {
+    CliEngine::Romaji(im) => @core.InputMethod::on_load_state(im, key, data, cx)
+    CliEngine::Skk(im) => @core.InputMethod::on_load_state(im, key, data, cx)
+    CliEngine::Ai(im) => @core.InputMethod::on_load_state(im, key, data, cx)
+    CliEngine::Mime(im) =>
+      @core.InputMethod::on_load_state(im, key, data, cx)
   }
 }
 
@@ -114,28 +141,10 @@ fn key_from_cli_code(code : Int32) -> @core.KeyEvent? {
 
 ///|
 fn key_from_name(name : String) -> @core.KeyEvent? {
-  match name.to_lower() {
-    "space" => Some(@core.KeyEvent::new(@core.Key::Space))
-    "enter" | "return" => Some(@core.KeyEvent::new(@core.Key::Enter))
-    "backspace" | "bs" => Some(@core.KeyEvent::new(@core.Key::Backspace))
-    "delete" | "del" => Some(@core.KeyEvent::new(@core.Key::Delete))
-    "escape" | "esc" => Some(@core.KeyEvent::new(@core.Key::Escape))
-    "tab" => Some(@core.KeyEvent::new(@core.Key::Tab))
-    "up" => Some(@core.KeyEvent::new(@core.Key::Up))
-    "down" => Some(@core.KeyEvent::new(@core.Key::Down))
-    "left" => Some(@core.KeyEvent::new(@core.Key::Left))
-    "right" => Some(@core.KeyEvent::new(@core.Key::Right))
-    "home" => Some(@core.KeyEvent::new(@core.Key::Home))
-    "end" => Some(@core.KeyEvent::new(@core.Key::End))
-    "pageup" => Some(@core.KeyEvent::new(@core.Key::PageUp))
-    "pagedown" => Some(@core.KeyEvent::new(@core.Key::PageDown))
-    "convert" => Some(@core.KeyEvent::new(@core.Key::Convert))
-    "nonconvert" => Some(@core.KeyEvent::new(@core.Key::NonConvert))
-    "kana" => Some(@core.KeyEvent::new(@core.Key::Kana))
-    "eisu" => Some(@core.KeyEvent::new(@core.Key::Eisu))
-    "zenhan" => Some(@core.KeyEvent::new(@core.Key::ZenHan))
-    _ => None
-  }
+  // Share the scenario parser so `<Shift+Left>`, `<Shift+Right>`,
+  // `<Shift+Space>`, `<Shift+Tab>`, `<Ctrl+j>`, and named keys behave the same
+  // in `--script` as in declarative scenarios.
+  @headless.parse_scenario_key(name)
 }
 
 ///|
@@ -213,7 +222,19 @@ fn render_state(
     "buffer : \"\{host.buffer()}\"  cursor=\{host.cursor_char()}\n",
   )
   let preedit_text = match host.preedit() {
-    Some(p) => p.plain_text()
+    Some(p) => {
+      // Bracket the active conversion segment, e.g. "[餅]です". Non-active
+      // segments (including plain single-segment preedits) render as-is.
+      let text = StringBuilder()
+      for segment in p.segments {
+        if segment.style == @core.PreeditStyle::Active {
+          text.write_string("[" + segment.text + "]")
+        } else {
+          text.write_string(segment.text)
+        }
+      }
+      text.to_string()
+    }
     None => ""
   }
   out.write_string("preedit: \"\{preedit_text}\"\n")
@@ -259,6 +280,7 @@ fn demo_script(engine : String) -> String {
   match engine {
     "skk" => "kana<Space><Enter>"
     "ai" => "ai<Space><Async>"
+    "mime" => "MIME<Shift+Space>desu<Space><Tab><Enter>"
     _ => "konnichiha<Space><Enter>"
   }
 }
@@ -293,7 +315,7 @@ fn run_tui(host : @headless.HeadlessHost[CliEngine], engine : String) -> Int32 {
 }
 
 ///|
-/// `ime run [--backend tui|wayland|ibus] [--engine romaji|skk|ai] [--script TEXT] [--demo] [--project DIR]`
+/// `ime run [--backend tui|wayland|ibus] [--engine romaji|skk|ai|mime] [--script TEXT] [--demo] [--project DIR]`
 pub fn cmd_run(args : Array[String]) -> Int32 {
   let mut backend = "tui"
   let mut engine = "romaji"

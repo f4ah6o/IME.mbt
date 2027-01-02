@@ -78,6 +78,7 @@ pub(all) struct Manifest {
   mut tsf_profile_guid : String
   mut ui : String
   mut description : String
+  mut worker_cmd : String
 }
 pub fn Manifest::default() -> Self
 pub fn Manifest::from_dir(String) -> Self?

@@ -28,6 +28,14 @@ if(EXISTS "${IME_MBT_PROJECT}/moon.mod")
   string(REGEX MATCH "name *= *\"([^\"]+)\"" _ "${MOON_MOD_CONTENT}")
   set(PROJECT_MODULE "${CMAKE_MATCH_1}")
 endif()
+if(NOT DEFINED IME_MBT_ID OR IME_MBT_ID STREQUAL "")
+  if(PROJECT_MODULE)
+    string(REPLACE "/" "-" _ime_state_id "${PROJECT_MODULE}")
+    set(IME_MBT_ID "${_ime_state_id}")
+  else()
+    set(IME_MBT_ID "ime-mbt")
+  endif()
+endif()
 foreach(candidate
   "${IME_MBT_PROJECT}/_build/native/release/build/${PROJECT_MODULE}/ffi/ffi.lib"
   "${IME_MBT_PROJECT}/_build/native/release/build/ffi/ffi.lib"
@@ -144,7 +152,7 @@ target_include_directories(ime_mbt_tsf PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${IME_MBT_ROOT}/src/ffi/include"
   "${MOON_HOME}/include")
-target_compile_definitions(ime_mbt_tsf PRIVATE UNICODE _UNICODE NOMINMAX)
+target_compile_definitions(ime_mbt_tsf PRIVATE UNICODE _UNICODE NOMINMAX IME_MBT_STATE_ID="${IME_MBT_ID}")
 target_link_libraries(ime_mbt_tsf PRIVATE
   "${FFI_ARCHIVE}"
   advapi32 ole32 oleaut32 user32 shell32 uuid ws2_32 bcrypt)

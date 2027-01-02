@@ -18,6 +18,8 @@ pub fn ime_mbt_session_free(Int32) -> Unit
 
 pub fn ime_mbt_session_generation(Int32) -> UInt64
 
+pub fn ime_mbt_session_load_state(Int32, Bytes, Bytes) -> Unit
+
 pub fn ime_mbt_session_new(Int32) -> Int32
 
 pub fn ime_mbt_session_process_key(Int32, Int32, UInt32, UInt32, UInt32, UInt32, Int32) -> Int32

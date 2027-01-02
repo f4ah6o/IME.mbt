@@ -23,9 +23,12 @@ if(NOT IME_MBT_FFI_ARCHIVE)
   elseif(EXISTS "${IME_MBT_BUILD_DIR}/ffi/ffi.a")
     set(IME_MBT_FFI_ARCHIVE "${IME_MBT_BUILD_DIR}/ffi/ffi.a")
   else()
-    message(FATAL_ERROR "MoonBit ffi archive not found in ${IME_MBT_BUILD_DIR}/ffi. Run `moon build --target native --release` first.")
+    message(FATAL_ERROR "MoonBit ffi archive not found in ${IME_MBT_BUILD_DIR}/ffi. Run moon build --target native --release first.")
   endif()
 endif()
+
+# Deterministic JSONL worker used to test the warm subprocess async worker.
+add_executable(test_c_abi_worker worker_helper.c)
 
 add_executable(test_c_abi
   test_c_abi.c
@@ -34,6 +37,13 @@ target_include_directories(test_c_abi PRIVATE
   "${IME_MBT_ROOT}/src/ffi/include"
   "${MOON_HOME}/include")
 target_link_libraries(test_c_abi PRIVATE "${IME_MBT_FFI_ARCHIVE}")
+# The test locates the helper next to its own executable at runtime; on POSIX
+# also bake the absolute path so standalone/ASan runs from any directory work.
+if(NOT WIN32)
+  target_compile_definitions(test_c_abi PRIVATE
+    IME_MBT_TEST_WORKER_PATH="$<TARGET_FILE:test_c_abi_worker>")
+endif()
+add_dependencies(test_c_abi test_c_abi_worker)
 
 if(WIN32)
   target_link_libraries(test_c_abi PRIVATE advapi32 ws2_32 bcrypt)

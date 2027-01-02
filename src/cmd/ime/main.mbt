@@ -2,8 +2,9 @@
 fn usage() -> String {
   [
     "ime.mbt — cross-platform Input Method Framework for MoonBit", "", "Usage: ime <command> [options]",
-    "", "Commands:", "  new <dir> [--name NAME] [--force]          Generate a new IME project",
-    "  run [--engine romaji|skk|ai] [--script S]   Interactive TUI inspector (or scripted snapshot)",
+    "", "Commands:", "  new <dir> [--name NAME] [--template minimal|mime] [--force]",
+    "                                              Generate a new IME project (default template: minimal)",
+    "  run [--engine romaji|skk|ai|mime] [--script S]  Interactive TUI inspector (or scripted snapshot)",
     "      [--demo] [--project DIR]", "  test [--project DIR] [--skip-moon-test]     Run moon test and scenarios/*.json",
     "  install [--target auto|fcitx5|ibus|wayland|macos|windows] [--dry-run] [--project DIR]",
     "  package [--target linux|macos|windows|all] [--out dist] [--project DIR] [--dry-run]",

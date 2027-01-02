@@ -37,12 +37,14 @@ fn run_builtin_scenario(
       @headless.run_scenario_json(json, fn() { @romaji.RomajiIME::new() })
     "skk" => @headless.run_scenario_json(json, fn() { @skk.SkkIME::new() })
     "ai" => @headless.run_scenario_json(json, fn() { @ai.AiIME::new() })
+    "mime" =>
+      @headless.run_scenario_json(json, fn() { @mime.MimeIME::new() })
     _ => {
       let report = @headless.ScenarioReport::failed(
         "unknown engine",
         "unsupported scenario engine '" +
         engine +
-        "' (expected romaji, skk, or ai)",
+        "' (expected romaji, skk, ai, or mime)",
       )
       report
     }

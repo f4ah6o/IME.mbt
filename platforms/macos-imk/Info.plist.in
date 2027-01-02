@@ -13,6 +13,7 @@
   <key>LSBackgroundOnly</key><true/>
   <key>InputMethodConnectionName</key><string>@CONNECTION@</string>
   <key>InputMethodServerControllerClass</key><string>ImeMbtController</string>
+  <key>IMEWorkerCommand</key><string>@WORKER_COMMAND@</string>
   <key>TISInputSourceID</key><string>@BUNDLE_ID@</string>
   <key>TISIntendedLanguage</key><string>@LANGUAGE@</string>
   <key>ComponentInputModeDict</key>

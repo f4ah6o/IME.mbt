@@ -65,6 +65,8 @@ target_include_directories(${ADDON_LIBRARY} PRIVATE
 )
 
 target_link_libraries(${ADDON_LIBRARY} PRIVATE Fcitx5::Core)
+# Addon id used for the per-user state directory (history persistence).
+target_compile_definitions(${ADDON_LIBRARY} PRIVATE IME_MBT_ADDON_ID="${IME_MBT_ID}")
 
 if(IME_MBT_FFI_C AND IME_MBT_MOON_HOME)
   file(GLOB_RECURSE IME_MBT_RUNTIME_C "${IME_MBT_MOON_HOME}/lib/*runtime*.c")
