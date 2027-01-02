@@ -238,21 +238,30 @@ UINT CImeTextService::ModifiersFor(WPARAM) {
 
 STDMETHODIMP CImeTextService::OnTestKeyDown(ITfContext *, WPARAM wParam, LPARAM, BOOL *pfEaten) {
   if (!pfEaten) return E_INVALIDARG;
-  // Claim the keys the IME may consume so TSF routes them to OnKeyDown.
-  // Modifier-only keys and system shortcuts remain with the application.
   int32_t mods = ModifiersFor(wParam);
-  bool handled = (wParam >= 'A' && wParam <= 'Z') ||
-                 (wParam >= '0' && wParam <= '9') ||
-                 wParam == VK_SPACE || wParam == VK_RETURN || wParam == VK_BACK ||
-                 wParam == VK_ESCAPE || wParam == VK_TAB || wParam == VK_DELETE ||
-                 wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_UP ||
-                 wParam == VK_DOWN || wParam == VK_HOME || wParam == VK_END ||
-                 wParam == VK_PRIOR || wParam == VK_NEXT ||
-                 wParam == VK_OEM_1 || wParam == VK_OEM_2 || wParam == VK_OEM_3 ||
-                 wParam == VK_OEM_4 || wParam == VK_OEM_5 || wParam == VK_OEM_6 ||
-                 wParam == VK_OEM_7 || wParam == VK_OEM_MINUS || wParam == VK_OEM_PLUS ||
-                 wParam == VK_OEM_COMMA || wParam == VK_OEM_PERIOD ||
-                 wParam == VK_NUMPAD0 || (wParam >= VK_NUMPAD0 && wParam <= VK_NUMPAD9);
+  // While idle, only claim conversion-starting keys (letters and mode keys).
+  // Claiming Space/Enter/arrows/Delete while idle makes TSF rewrite WM_KEYDOWN
+  // to VK_PROCESSKEY and breaks those keys in the application even though
+  // OnKeyDown would forward them. Once composing, claim editing keys too.
+  bool is_letter = (wParam >= 'A' && wParam <= 'Z');
+  bool is_mode_key = (wParam == VK_KANA || wParam == VK_CONVERT || wParam == VK_NONCONVERT ||
+                      wParam == VK_OEM_AUTO || wParam == VK_OEM_ENLW || wParam == 0x0F0 /* VK_DBE_ALPHANUMERIC */);
+  bool handled = false;
+  if (is_letter || is_mode_key) {
+    handled = true;
+  } else if (composition_ != nullptr) {
+    handled = (wParam >= '0' && wParam <= '9') ||
+              wParam == VK_SPACE || wParam == VK_RETURN || wParam == VK_BACK ||
+              wParam == VK_ESCAPE || wParam == VK_TAB || wParam == VK_DELETE ||
+              wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_UP ||
+              wParam == VK_DOWN || wParam == VK_HOME || wParam == VK_END ||
+              wParam == VK_PRIOR || wParam == VK_NEXT ||
+              wParam == VK_OEM_1 || wParam == VK_OEM_2 || wParam == VK_OEM_3 ||
+              wParam == VK_OEM_4 || wParam == VK_OEM_5 || wParam == VK_OEM_6 ||
+              wParam == VK_OEM_7 || wParam == VK_OEM_MINUS || wParam == VK_OEM_PLUS ||
+              wParam == VK_OEM_COMMA || wParam == VK_OEM_PERIOD ||
+              (wParam >= VK_NUMPAD0 && wParam <= VK_NUMPAD9);
+  }
   if ((mods & (IME_MBT_MOD_CTRL | IME_MBT_MOD_ALT | IME_MBT_MOD_SUPER)) != 0) {
     handled = false;
   }

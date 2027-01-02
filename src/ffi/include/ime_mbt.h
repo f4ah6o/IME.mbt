@@ -16,6 +16,14 @@
  *     release with `ime_mbt_host_free_bytes` (or copy with
  *     `ime_mbt_host_patch_to_cstr`).
  *   - Handles are opaque positive integers; 0 means invalid.
+ *
+ * Ownership of MoonBit-managed arguments (Bytes / String): exported
+ * `ime_mbt_*` functions treat their arguments as borrowed. MoonBit increments
+ * the reference count only when it stores the value (for example the
+ * surrounding-text snapshot). The caller keeps its own reference and must
+ * release it with `moonbit_decref` (or `ime_mbt_host_free_bytes`) once the
+ * call returns. The host helpers in platforms/common/ime_mbt_host.c follow
+ * this rule.
  */
 #ifndef IME_MBT_H
 #define IME_MBT_H

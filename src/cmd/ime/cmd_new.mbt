@@ -1,11 +1,6 @@
 ///|
-fn basic_scenario_json() -> String {
-  "{\"name\":\"basic\",\"engine\":\"romaji\",\"steps\":[{\"type\":\"ascii\",\"text\":\"konnichiha\"},{\"type\":\"expect\",\"preedit\":\"こんにちは\",\"buffer\":\"\",\"cursor\":0},{\"type\":\"key\",\"key\":\"Space\"},{\"type\":\"expect\",\"preedit\":\"こんにちは\",\"candidates\":[\"こんにちは\",\"今日は\",\"こんにちは。\"],\"selected\":0},{\"type\":\"key\",\"key\":\"Enter\"},{\"type\":\"expect\",\"buffer\":\"こんにちは\",\"cursor\":5,\"preedit\":null,\"candidates\":null}]}"
-}
-
-///|
 fn template_scenario_json() -> String {
-  "{\"name\":\"template\",\"steps\":[{\"type\":\"ascii\",\"text\":\"hello\"},{\"type\":\"expect\",\"preedit\":\"hello\",\"buffer\":\"\"},{\"type\":\"key\",\"key\":\"Space\"},{\"type\":\"expect\",\"candidates\":[\"hello\",\"hello!\"]},{\"type\":\"key\",\"key\":\"Enter\"},{\"type\":\"expect\",\"buffer\":\"hello\",\"cursor\":5,\"preedit\":null}]}"
+  "{\"name\":\"basic\",\"engine\":\"project\",\"steps\":[{\"type\":\"ascii\",\"text\":\"hello\"},{\"type\":\"expect\",\"preedit\":\"hello\",\"buffer\":\"\"},{\"type\":\"key\",\"key\":\"Space\"},{\"type\":\"expect\",\"candidates\":[\"hello\",\"hello!\"]},{\"type\":\"key\",\"key\":\"Enter\"},{\"type\":\"expect\",\"buffer\":\"hello\",\"cursor\":5,\"preedit\":null}]}"
 }
 
 ///|
@@ -47,28 +42,40 @@ fn generated_input_method(class_name : String) -> String {
     "      @ime.KeyAction::Consumed",
     "    }",
     "    @ime.Key::Space => {",
-    "      if self.text != \"\" {",
+    "      if self.text == \"\" {",
+    "        @ime.KeyAction::Forward",
+    "      } else {",
     "        cx.show_candidates([self.text, self.text + \"!\"], page_size=9)",
+    "        @ime.KeyAction::Consumed",
     "      }",
-    "      @ime.KeyAction::Consumed",
     "    }",
     "    @ime.Key::Enter => {",
-    "      cx.commit(self.text)",
-    "      self.text = \"\"",
-    "      @ime.KeyAction::Consumed",
+    "      if self.text == \"\" {",
+    "        @ime.KeyAction::Forward",
+    "      } else {",
+    "        cx.commit(self.text)",
+    "        self.text = \"\"",
+    "        @ime.KeyAction::Consumed",
+    "      }",
     "    }",
     "    @ime.Key::Backspace => {",
-    "      let n = self.text.char_length()",
-    "      if n > 0 {",
+    "      if self.text == \"\" {",
+    "        @ime.KeyAction::Forward",
+    "      } else {",
+    "        let n = self.text.char_length()",
     "        self.text = @encoding.slice_chars(self.text, 0, n - 1)",
+    "        if self.text == \"\" { cx.clear_preedit() } else { cx.set_preedit(self.text) }",
+    "        @ime.KeyAction::Consumed",
     "      }",
-    "      if self.text == \"\" { cx.clear_preedit() } else { cx.set_preedit(self.text) }",
-    "      @ime.KeyAction::Consumed",
     "    }",
     "    @ime.Key::Escape => {",
-    "      self.text = \"\"",
-    "      cx.cancel()",
-    "      @ime.KeyAction::Consumed",
+    "      if self.text == \"\" {",
+    "        @ime.KeyAction::Forward",
+    "      } else {",
+    "        self.text = \"\"",
+    "        cx.cancel()",
+    "        @ime.KeyAction::Consumed",
+    "      }",
     "    }",
     "    _ => @ime.KeyAction::Forward",
     "  }",
@@ -555,7 +562,7 @@ pub fn cmd_new(args : Array[String]) -> Int32 {
   ignore(ensure_dir(ffi_dir))
   ignore(ensure_dir(daemon_dir))
   ignore(ensure_dir(scenarios_dir))
-  let scenario_json = basic_scenario_json()
+  let scenario_json = template_scenario_json()
   let moon_mod = [
     "name = \"" + module_name + "\"",
     "",

@@ -93,5 +93,6 @@ set_target_properties(${ADDON_LIBRARY} PROPERTIES
   OUTPUT_NAME "${ADDON_LIBRARY}"
 )
 
-configure_file(ime.conf.in "${CMAKE_CURRENT_BINARY_DIR}/ime.conf" @ONLY)
-configure_file(addon.conf.in "${CMAKE_CURRENT_BINARY_DIR}/${IME_MBT_ID}.conf" @ONLY)
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/addon" "${CMAKE_CURRENT_BINARY_DIR}/inputmethod")
+configure_file(ime.conf.in "${CMAKE_CURRENT_BINARY_DIR}/inputmethod/${IME_MBT_ID}.conf" @ONLY)
+configure_file(addon.conf.in "${CMAKE_CURRENT_BINARY_DIR}/addon/${IME_MBT_ID}.conf" @ONLY)

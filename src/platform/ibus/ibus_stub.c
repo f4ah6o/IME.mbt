@@ -134,12 +134,23 @@ static int32_t ibus_head = 0;
 static int32_t ibus_tail = 0;
 static int32_t ibus_count = 0;
 
-static void ibus_push(int32_t kind, uint32_t a, uint32_t b, uint32_t c, uint32_t d, const char *text, int32_t text_len) {
-  if (ibus_count >= IBUS_EVENT_CAPACITY) return;
+static void ibus_send_bool_reply(void *msg, int value);
+
+static void ibus_push(int32_t kind, uint32_t a, uint32_t b, uint32_t c, uint32_t d, const char *text, int32_t text_len, void *reply_msg) {
+  if (ibus_count >= IBUS_EVENT_CAPACITY) {
+    // Queue full: answer any pending key call immediately with "not consumed"
+    // instead of overwriting an existing event's reply message.
+    if (reply_msg) {
+      ibus_send_bool_reply(reply_msg, 0);
+      p_dbus_message_unref(reply_msg);
+      if (conn && p_dbus_connection_flush) p_dbus_connection_flush(conn);
+    }
+    return;
+  }
   ibus_event_t *ev = &ibus_queue[ibus_tail];
   ev->kind = kind; ev->a = a; ev->b = b; ev->c = c; ev->d = d;
   ev->text = 0; ev->text_len = 0;
-  ev->reply_msg = 0;
+  ev->reply_msg = reply_msg;
   if (text && text_len > 0) {
     ev->text = (char *)malloc((size_t)text_len + 1);
     if (ev->text) { memcpy(ev->text, text, (size_t)text_len); ev->text[text_len] = 0; ev->text_len = text_len; }
@@ -219,18 +230,14 @@ static int ibus_filter(void *connection, void *msg, void *data) {
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); keycode = v; }
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); state = v; }
     }
-    ibus_push(1, keyval, keycode, state, 0, 0, 0);
     // Each queued key event owns a reference to its own D-Bus call message so
     // concurrent ProcessKeyEvent calls receive the matching reply.
-    {
-      int32_t last = (ibus_tail - 1 + IBUS_EVENT_CAPACITY) % IBUS_EVENT_CAPACITY;
-      ibus_queue[last].reply_msg = p_dbus_message_ref(msg);
-    }
+    ibus_push(1, keyval, keycode, state, 0, 0, 0, p_dbus_message_ref(msg));
     return DBUS_HANDLED;
   }
-  if (strcmp(member, "FocusIn") == 0) { ibus_push(2, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
-  if (strcmp(member, "FocusOut") == 0) { ibus_push(3, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
-  if (strcmp(member, "Reset") == 0) { ibus_push(4, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
+  if (strcmp(member, "FocusIn") == 0) { ibus_push(2, 0, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
+  if (strcmp(member, "FocusOut") == 0) { ibus_push(3, 0, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
+  if (strcmp(member, "Reset") == 0) { ibus_push(4, 0, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
   if (strcmp(member, "Enable") == 0 || strcmp(member, "Disable") == 0 ||
       strcmp(member, "SetCapabilities") == 0 || strcmp(member, "CursorUp") == 0 ||
       strcmp(member, "CursorDown") == 0) {
@@ -246,7 +253,7 @@ static int ibus_filter(void *connection, void *msg, void *data) {
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); w = v; }
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); h = v; }
     }
-    ibus_push(5, x, y, w, h, 0, 0);
+    ibus_push(5, x, y, w, h, 0, 0, 0);
     ibus_send_reply(msg);
     return DBUS_HANDLED;
   }
@@ -263,12 +270,12 @@ static int ibus_filter(void *connection, void *msg, void *data) {
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); cursor = v; }
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); anchor = v; }
     }
-    ibus_push(6, cursor, anchor, 0, 0, text, (int32_t)strlen(text));
+    ibus_push(6, cursor, anchor, 0, 0, text, (int32_t)strlen(text), 0);
     ibus_send_reply(msg);
     return DBUS_HANDLED;
   }
-  if (strcmp(member, "PageUp") == 0) { ibus_push(7, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
-  if (strcmp(member, "PageDown") == 0) { ibus_push(8, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
+  if (strcmp(member, "PageUp") == 0) { ibus_push(7, 0, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
+  if (strcmp(member, "PageDown") == 0) { ibus_push(8, 0, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
   if (strcmp(member, "CandidateClicked") == 0) {
     uint32_t index = 0, button = 0, state = 0;
     if (has_args) {
@@ -277,7 +284,7 @@ static int ibus_filter(void *connection, void *msg, void *data) {
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); button = v; }
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); state = v; }
     }
-    ibus_push(9, index, button, state, 0, 0, 0);
+    ibus_push(9, index, button, state, 0, 0, 0, 0);
     ibus_send_reply(msg);
     return DBUS_HANDLED;
   }

@@ -81,11 +81,25 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
     }
   }
 
+  auto collapse_caret_to_range = [&](ITfRange *source, TfAnchor anchor) {
+    ITfRange *caret = nullptr;
+    if (SUCCEEDED(source->Clone(&caret)) && caret) {
+      caret->Collapse(ec, anchor);
+      TF_SELECTION sel;
+      sel.range = caret;
+      sel.style.ase = TF_AE_NONE;
+      sel.style.fInterimChar = FALSE;
+      ctx->SetSelection(ec, 1, &sel);
+      caret->Release();
+    }
+  };
+
   if (edit.has_commit && !edit.commit.empty()) {
     if (composition_) {
       ITfRange *range = nullptr;
       if (SUCCEEDED(composition_->GetRange(&range)) && range) {
         range->SetText(ec, 0, edit.commit.c_str(), static_cast<LONG>(edit.commit.size()));
+        collapse_caret_to_range(range, TF_ANCHOR_END);
         range->Release();
       }
       composition_->EndComposition(ec);
@@ -93,22 +107,41 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
       composition_ = nullptr;
     } else {
       selection.range->SetText(ec, 0, edit.commit.c_str(), static_cast<LONG>(edit.commit.size()));
+      selection.range->Collapse(ec, TF_ANCHOR_END);
+      TF_SELECTION sel;
+      sel.range = selection.range;
+      sel.range->AddRef();
+      sel.style.ase = TF_AE_NONE;
+      sel.style.fInterimChar = FALSE;
+      ctx->SetSelection(ec, 1, &sel);
+      sel.range->Release();
     }
-    selection.range->Collapse(ec, TF_ANCHOR_END);
-  } else if (edit.has_preedit && !edit.preedit.empty()) {
+  }
+
+  if (edit.has_preedit && !edit.preedit.empty()) {
     ITfRange *range = nullptr;
     if (!composition_) {
+      // Start a new composition at the current caret (which may have moved
+      // due to a commit in the same turn).
+      TF_SELECTION fresh;
+      ULONG fresh_fetched = 0;
+      if (FAILED(ctx->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &fresh, &fresh_fetched)) ||
+          fresh_fetched == 0) {
+        selection.range->Release();
+        return E_FAIL;
+      }
       ITfContextComposition *composition_factory = nullptr;
       if (SUCCEEDED(ctx->QueryInterface(IID_ITfContextComposition,
                                         reinterpret_cast<void **>(&composition_factory))) &&
           composition_factory) {
-        if (SUCCEEDED(composition_factory->StartComposition(ec, selection.range, this, &composition_))) {
+        if (SUCCEEDED(composition_factory->StartComposition(ec, fresh.range, this, &composition_))) {
           if (SUCCEEDED(composition_->GetRange(&range)) && range) {
             range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));
           }
         }
         composition_factory->Release();
       }
+      fresh.range->Release();
     } else {
       if (SUCCEEDED(composition_->GetRange(&range)) && range) {
         range->SetText(ec, 0, edit.preedit.c_str(), static_cast<LONG>(edit.preedit.size()));

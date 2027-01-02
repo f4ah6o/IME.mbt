@@ -67,7 +67,8 @@ fn package_linux(
     path_join(staging, "README.md"),
     path_join(staging, "ime.toml"),
     path_join(staging, "install.sh"),
-    path_join(staging, "share/fcitx5/" + manifest.id + ".conf"),
+    path_join(staging, "share/fcitx5/addon/" + manifest.id + ".conf"),
+    path_join(staging, "share/fcitx5/inputmethod/" + manifest.id + ".conf"),
     path_join(staging, "share/ibus/component/" + manifest.id + ".xml"),
     path_join(
       staging,
@@ -78,7 +79,8 @@ fn package_linux(
   if dry_run {
     return files
   }
-  ignore(ensure_dir(path_join(staging, "share/fcitx5")))
+  ignore(ensure_dir(path_join(staging, "share/fcitx5/addon")))
+  ignore(ensure_dir(path_join(staging, "share/fcitx5/inputmethod")))
   ignore(ensure_dir(path_join(staging, "share/ibus/component")))
   ignore(ensure_dir(path_join(staging, "lib")))
   ignore(
@@ -93,8 +95,14 @@ fn package_linux(
   ignore(chmod_exec(install_path))
   ignore(
     write_text(
-      path_join(staging, "share/fcitx5/" + manifest.id + ".conf"),
+      path_join(staging, "share/fcitx5/addon/" + manifest.id + ".conf"),
       fcitx5_addon_conf(manifest),
+    ),
+  )
+  ignore(
+    write_text(
+      path_join(staging, "share/fcitx5/inputmethod/" + manifest.id + ".conf"),
+      fcitx5_inputmethod_conf(manifest),
     ),
   )
   ignore(
