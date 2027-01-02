@@ -94,6 +94,15 @@ bool ExtractInt(const std::string &json, const char *key, int *out) {
   return true;
 }
 
+uint64_t ParseU64(const std::string &text) {
+  uint64_t value = 0;
+  for (char c : text) {
+    if (c < '0' || c > '9') break;
+    value = value * 10 + static_cast<uint64_t>(c - '0');
+  }
+  return value;
+}
+
 UINT CarbonModifiersFromKeyState(const BYTE keyboard_state[256]) {
   UINT mods = 0;
   if (keyboard_state[VK_SHIFT] & 0x80) mods |= IME_MBT_MOD_SHIFT;
@@ -347,11 +356,77 @@ void CImeTextService::ApplyPatch(ITfContext *context) {
   if (ExtractInt(patch, "preedit_cursor_utf16", &preedit_cursor) && preedit_cursor >= 0) {
     edit.preedit_cursor = preedit_cursor;
   }
+  int delete_before = 0;
+  int delete_after = 0;
+  if (ExtractInt(patch, "delete_before_utf16", &delete_before) && delete_before > 0) {
+    edit.delete_before_utf16 = delete_before;
+  }
+  if (ExtractInt(patch, "delete_after_utf16", &delete_after) && delete_after > 0) {
+    edit.delete_after_utf16 = delete_after;
+  }
   {
     std::lock_guard<std::mutex> lock(queue_lock_);
     pending_.push_back(edit);
   }
   OnEditFinished();
+  DispatchAsyncRequests(patch);
+}
+
+void CImeTextService::DispatchAsyncRequests(const std::string &patch) {
+  size_t pos = patch.find("\"async_requests\":");
+  if (pos == std::string::npos) return;
+  size_t arr_start = patch.find('[', pos);
+  if (arr_start == std::string::npos) return;
+  size_t i = arr_start + 1;
+  while (i < patch.size()) {
+    if (patch[i] == ']') break;
+    if (patch[i] != '{') {
+      ++i;
+      continue;
+    }
+    int depth = 0;
+    bool in_str = false;
+    bool esc = false;
+    size_t end = std::string::npos;
+    for (size_t j = i; j < patch.size(); ++j) {
+      char c = patch[j];
+      if (in_str) {
+        if (esc) {
+          esc = false;
+        } else if (c == '\\') {
+          esc = true;
+        } else if (c == '"') {
+          in_str = false;
+        }
+        continue;
+      }
+      if (c == '"') {
+        in_str = true;
+      } else if (c == '{') {
+        ++depth;
+      } else if (c == '}') {
+        --depth;
+        if (depth == 0) {
+          end = j;
+          break;
+        }
+      }
+    }
+    if (end == std::string::npos) break;
+    std::string obj = patch.substr(i, end - i + 1);
+    std::string id_str;
+    std::string gen_str;
+    std::string tag;
+    std::string payload;
+    if (ExtractString(obj, "id", &id_str) && ExtractString(obj, "generation", &gen_str)) {
+      if (!ExtractString(obj, "request_tag", &tag)) {
+        ExtractString(obj, "tag", &tag);
+      }
+      ExtractString(obj, "payload", &payload);
+      QueueAsyncResult(ParseU64(id_str), ParseU64(gen_str), tag, payload);
+    }
+    i = end + 1;
+  }
 }
 
 // ---- DLL exports -------------------------------------------------------

@@ -96,6 +96,18 @@ public class ImeMbtController: IMKInputController {
   }
 
   private func apply(_ patch: ImePatch, client: IMKTextInput) {
+    if patch.deleteBeforeUtf16 > 0 || patch.deleteAfterUtf16 > 0 {
+      // IMKTextInput reports NSRange offsets in UTF-16 code units, matching
+      // delete_*_utf16. Delete surrounding text before inserting the commit.
+      let selected = client.selectedRange()
+      let docLength = client.length()
+      let start = max(0, selected.location - patch.deleteBeforeUtf16)
+      let end = min(docLength, selected.location + selected.length + patch.deleteAfterUtf16)
+      if end > start {
+        client.insertText(
+          "", replacementRange: NSRange(location: start, length: end - start))
+      }
+    }
     if let commit = patch.commitText, !commit.isEmpty {
       client.insertText(commit, replacementRange: NSRange(location: NSNotFound, length: 0))
     }
@@ -129,5 +141,26 @@ public class ImeMbtController: IMKInputController {
       currentCandidates = []
       candidateWindow?.hide()
     }
+    for request in patch.asyncRequests {
+      DispatchQueue.global(qos: .utility).async { [weak self] in
+        let result = ImeMbtController.generateAsyncPayload(tag: request.tag, payload: request.payload)
+        DispatchQueue.main.async {
+          guard let self = self, let session = self.session else { return }
+          session.deliverAsync(ticketId: request.ticketId, generation: request.generation, payload: result)
+          let next = session.takePatch()
+          if let client = self.client() {
+            self.apply(next, client: client)
+          }
+        }
+      }
+    }
+  }
+
+  /// Host extension point: replace with a real LLM / dictionary worker call.
+  /// An empty payload keeps the engine's synchronous candidates.
+  private static func generateAsyncPayload(tag: String, payload: String) -> String {
+    _ = tag
+    _ = payload
+    return ""
   }
 }
