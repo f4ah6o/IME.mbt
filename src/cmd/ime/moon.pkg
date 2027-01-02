@@ -10,6 +10,7 @@ import {
   "f4ah6o/ime/examples/romaji_kana" @romaji,
   "f4ah6o/ime/examples/skk",
   "f4ah6o/ime/examples/ai_ime" @ai,
+  "f4ah6o/ime/examples/mime_ime" @mime,
   "moonbitlang/core/env",
   "moonbitlang/core/json",
 }

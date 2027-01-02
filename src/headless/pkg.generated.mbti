@@ -21,6 +21,7 @@ pub struct HeadlessHost[M] {
   client : @client.VirtualTextField
   patches : Array[@protocol.TurnPatch]
   tickets : Array[@ime.AsyncTicket]
+  storage : Map[String, Bytes]
 }
 pub fn[M] HeadlessHost::apply_last_output(Self[M]) -> Unit
 pub fn[M] HeadlessHost::buffer(Self[M]) -> String
@@ -30,7 +31,9 @@ pub fn[M] HeadlessHost::cursor_char(Self[M]) -> Int32
 pub fn[M : @ime.InputMethod] HeadlessHost::deliver_async(Self[M], @ime.AsyncTicket, String) -> @ime.AsyncResult
 pub fn[M : @ime.InputMethod] HeadlessHost::deliver_async_at(Self[M], Int32, String) -> @ime.AsyncResult?
 pub fn[M] HeadlessHost::last_patch(Self[M]) -> @protocol.TurnPatch?
+pub fn[M : @ime.InputMethod] HeadlessHost::load_persisted(Self[M]) -> Unit
 pub fn[M : @ime.InputMethod] HeadlessHost::new(M) -> Self[M]
+pub fn[M : @ime.InputMethod] HeadlessHost::new_with_storage(M, Map[String, Bytes]) -> Self[M]
 pub fn[M] HeadlessHost::patch_log(Self[M]) -> Array[@protocol.TurnPatch]
 pub fn[M] HeadlessHost::preedit(Self[M]) -> @ime.Preedit?
 pub fn[M : @ime.InputMethod] HeadlessHost::press_key(Self[M], @ime.Key) -> Unit
@@ -38,6 +41,7 @@ pub fn[M : @ime.InputMethod] HeadlessHost::press_key_event(Self[M], @ime.KeyEven
 pub fn[M] HeadlessHost::session(Self[M]) -> @ime.Session[M]
 pub fn[M] HeadlessHost::set_buffer(Self[M], String, cursor? : Int32) -> Unit
 pub fn[M] HeadlessHost::set_cursor_rect(Self[M], Int32, Int32, Int32, Int32) -> Unit
+pub fn[M] HeadlessHost::storage(Self[M]) -> Map[String, Bytes]
 pub fn[M] HeadlessHost::tickets(Self[M]) -> Array[@ime.AsyncTicket]
 pub fn[M : @ime.InputMethod] HeadlessHost::type_ascii(Self[M], String) -> Unit
 

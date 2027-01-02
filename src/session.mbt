@@ -152,6 +152,20 @@ pub fn[M : InputMethod] Session::activate(self : Session[M]) -> Unit {
 }
 
 ///|
+/// Dispatch persisted state to `InputMethod::on_load_state` and store the turn
+/// output. State restoration is not user input, so the generation does not
+/// advance and previously pending async tickets keep their staleness behavior.
+pub fn[M : InputMethod] Session::load_state(
+  self : Session[M],
+  key : String,
+  data : Bytes,
+) -> Unit {
+  let cx = self.make_context(false)
+  self.im.on_load_state(key, data, cx)
+  self.finish(cx.output)
+}
+
+///|
 pub fn[M : InputMethod] Session::deactivate(self : Session[M]) -> Unit {
   self.generation = self.generation + 1UL
   let cx = self.make_context(false)
@@ -261,6 +275,7 @@ pub fn[M : InputMethod] Session::deliver_async(
     cx.output.delete_before_utf16 = 0
     cx.output.delete_after_utf16 = 0
     cx.output.async_requests.clear()
+    cx.output.storage_writes.clear()
     cx.output.consumed = false
     cx.output.preedit = self.preedit
     cx.output.candidates = self.candidates

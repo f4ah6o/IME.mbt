@@ -11,6 +11,7 @@ endif()
 get_filename_component(DEFAULT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(IME_MBT_ROOT "${DEFAULT_ROOT}" CACHE PATH "ime.mbt framework root")
 set(IME_MBT_PROJECT "${IME_MBT_ROOT}" CACHE PATH "IME project root")
+set(IME_MBT_WORKER_CMD "" CACHE STRING "Async worker command forwarded from ime.toml worker_cmd")
 if(NOT DEFINED MOON_HOME)
   if(DEFINED ENV{MOON_HOME})
     set(MOON_HOME "$ENV{MOON_HOME}")
@@ -27,6 +28,14 @@ if(EXISTS "${IME_MBT_PROJECT}/moon.mod")
   file(READ "${IME_MBT_PROJECT}/moon.mod" MOON_MOD_CONTENT)
   string(REGEX MATCH "name *= *\"([^\"]+)\"" _ "${MOON_MOD_CONTENT}")
   set(PROJECT_MODULE "${CMAKE_MATCH_1}")
+endif()
+if(NOT DEFINED IME_MBT_ID OR IME_MBT_ID STREQUAL "")
+  if(PROJECT_MODULE)
+    string(REPLACE "/" "-" _ime_state_id "${PROJECT_MODULE}")
+    set(IME_MBT_ID "${_ime_state_id}")
+  else()
+    set(IME_MBT_ID "ime-mbt")
+  endif()
 endif()
 foreach(candidate
   "${IME_MBT_PROJECT}/_build/native/release/build/${PROJECT_MODULE}/ffi/ffi.lib"
@@ -144,7 +153,19 @@ target_include_directories(ime_mbt_tsf PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${IME_MBT_ROOT}/src/ffi/include"
   "${MOON_HOME}/include")
-target_compile_definitions(ime_mbt_tsf PRIVATE UNICODE _UNICODE NOMINMAX)
+target_compile_definitions(ime_mbt_tsf PRIVATE
+  UNICODE _UNICODE NOMINMAX
+  IME_MBT_STATE_ID="${IME_MBT_ID}")
+
+# Embed worker_cmd through a generated header rather than a raw compile
+# definition so backslashes, quotes and semicolons survive the C string literal.
+set(IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD}")
+string(REPLACE "\\" "\\\\" IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD_C}")
+string(REPLACE "\"" "\\\"" IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD_C}")
+configure_file(
+  "${IME_MBT_ROOT}/platforms/common/ime_mbt_worker_cmd.h.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/ime_mbt_worker_cmd.h"
+  @ONLY)
 target_link_libraries(ime_mbt_tsf PRIVATE
   "${FFI_ARCHIVE}"
   advapi32 ole32 oleaut32 user32 shell32 uuid ws2_32 bcrypt)

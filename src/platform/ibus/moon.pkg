@@ -6,7 +6,10 @@ import {
   "f4ah6o/ime",
   "f4ah6o/ime/encoding",
   "f4ah6o/ime/protocol",
+  "f4ah6o/ime/examples/ai_ime" @ai,
+  "f4ah6o/ime/examples/mime_ime" @mime,
   "f4ah6o/ime/examples/romaji_kana" @romaji,
+  "f4ah6o/ime/examples/skk" @skk,
   "moonbitlang/core/env",
 }
 

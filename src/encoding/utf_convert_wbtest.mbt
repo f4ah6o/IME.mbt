@@ -133,3 +133,70 @@ test "offset map and utf8 buffer wrappers" {
   assert_eq(buf.byte_to_char(2), 2)
   assert_eq(Utf8Buffer::new("あ").char_to_byte(1), 3)
 }
+
+///|
+test "base64 known vectors" {
+  assert_eq(bytes_to_base64(b""), "")
+  assert_eq(bytes_to_base64(b"f"), "Zg==")
+  assert_eq(bytes_to_base64(b"fo"), "Zm8=")
+  assert_eq(bytes_to_base64(b"foo"), "Zm9v")
+  assert_eq(bytes_to_base64(b"foob"), "Zm9vYg==")
+  assert_eq(bytes_to_base64(b"fooba"), "Zm9vYmE=")
+  assert_eq(bytes_to_base64(b"foobar"), "Zm9vYmFy")
+  assert_eq(bytes_to_base64(b"\x00\xff"), "AP8=")
+  assert_eq(bytes_to_base64(b"\xff\xff\xff"), "////")
+  assert_eq(base64_to_bytes(""), Some(b""))
+  assert_eq(base64_to_bytes("Zg=="), Some(b"f"))
+  assert_eq(base64_to_bytes("Zm8="), Some(b"fo"))
+  assert_eq(base64_to_bytes("Zm9v"), Some(b"foo"))
+  assert_eq(base64_to_bytes("Zm9vYg=="), Some(b"foob"))
+  assert_eq(base64_to_bytes("Zm9vYmE="), Some(b"fooba"))
+  assert_eq(base64_to_bytes("Zm9vYmFy"), Some(b"foobar"))
+  assert_eq(base64_to_bytes("AP8="), Some(b"\x00\xff"))
+  assert_eq(base64_to_bytes("////"), Some(b"\xff\xff\xff"))
+}
+
+///|
+test "base64 roundtrips every byte value" {
+  let all : Array[Byte] = []
+  let mut i = 0
+  while i < 256 {
+    all.push(i.to_byte())
+    i = i + 1
+  }
+  let data = Bytes::from_array(all)
+  let encoded = bytes_to_base64(data)
+  assert_eq(encoded.length(), 344)
+  assert_eq(base64_to_bytes(encoded), Some(data))
+  // Exercise all three padding remainders over the same high-byte range.
+  let mut len = 1
+  while len <= 8 {
+    let slice = Bytes::from_array(all[:len])
+    assert_eq(base64_to_bytes(bytes_to_base64(slice)), Some(slice))
+    len = len + 1
+  }
+}
+
+///|
+test "base64 rejects malformed input" {
+  // Wrong length.
+  assert_eq(base64_to_bytes("A"), None)
+  assert_eq(base64_to_bytes("Zg="), None)
+  assert_eq(base64_to_bytes("Zm9vY"), None)
+  // Invalid alphabet characters and whitespace.
+  assert_eq(base64_to_bytes("!!!!"), None)
+  assert_eq(base64_to_bytes("Zm9v!A=="), None)
+  assert_eq(base64_to_bytes("Zm9v YmFy"), None)
+  assert_eq(base64_to_bytes("Zm9v\n"), None)
+  assert_eq(base64_to_bytes("ああああ"), None)
+  // Padding only in the final quartet, and never four-wide.
+  assert_eq(base64_to_bytes("=== "), None)
+  assert_eq(base64_to_bytes("===="), None)
+  assert_eq(base64_to_bytes("Z==="), None)
+  assert_eq(base64_to_bytes("Zg==Zg=="), None)
+  assert_eq(base64_to_bytes("Zm8=Zm8="), None)
+  assert_eq(base64_to_bytes("Zm9v=AAA"), None)
+  // Non-zero unused trailing bits are not canonical Base64.
+  assert_eq(base64_to_bytes("Zh=="), None)
+  assert_eq(base64_to_bytes("Zm9="), None)
+}

@@ -472,3 +472,12 @@ pub fn AsyncResult::with_stale(
 ) -> AsyncResult {
   { ticket, payload, is_stale, }
 }
+
+///|
+/// Persistent state written by an engine during a turn (`Context::save_state`).
+/// Hosts record these in storage and replay them through `on_load_state` later.
+#derive(Eq, Debug)
+pub(all) struct StorageWrite {
+  key : String
+  data : Bytes
+}

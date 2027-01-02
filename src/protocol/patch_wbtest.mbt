@@ -99,3 +99,58 @@ test "turn patch roundtrips commit text and deletion offsets" {
   assert_true(commit_parsed.candidates is None)
   assert_true(TurnPatch::parse_json("not json") is None)
 }
+
+///|
+test "turn patch roundtrips storage writes including binary data" {
+  let session = @ime.Session::new({ text: "", })
+  ignore(session.handle_key(@ime.KeyEvent::char('a')))
+  let output = session.last_output().unwrap()
+  let binary = b"\x00\x01\xff\xfe\x80\x7f"
+  let writes : Array[@ime.StorageWrite] = [
+    { key: "history", data: binary },
+    { key: "empty", data: b"" },
+    { key: "text", data: b"\xe9\xa4\x85\xe3\x81\xa7\xe3\x81\x99" },
+  ]
+  let with_writes : @ime.EngineTurnOutput = { ..output, storage_writes: writes }
+  let patch = TurnPatch::from_output(with_writes)
+  assert_eq(patch.storage_writes.length(), 3)
+  let json_text = patch.to_json_string()
+  assert_true(json_text.contains("storage_writes"))
+  assert_true(json_text.contains("data_b64"))
+  let parsed = TurnPatch::parse_json(json_text).unwrap()
+  assert_eq(parsed.storage_writes.length(), 3)
+  assert_eq(parsed.storage_writes[0].key, "history")
+  assert_eq(parsed.storage_writes[0].data, binary)
+  assert_eq(parsed.storage_writes[1].key, "empty")
+  assert_eq(parsed.storage_writes[1].data, b"")
+  assert_eq(parsed.storage_writes[2].key, "text")
+  assert_eq(parsed.storage_writes[2].data, b"\xe9\xa4\x85\xe3\x81\xa7\xe3\x81\x99")
+  // An empty write list is still serialized explicitly and roundtrips.
+  let empty : @ime.EngineTurnOutput = { ..output, storage_writes: [] }
+  let empty_patch = TurnPatch::from_output(empty)
+  let empty_json = empty_patch.to_json_string()
+  assert_true(empty_json.contains("storage_writes"))
+  assert_eq(empty_json.contains("data_b64"), false)
+  assert_eq(TurnPatch::parse_json(empty_json).unwrap().storage_writes.length(), 0)
+  // `TurnPatch::empty` and `from_json` both tolerate the field being absent.
+  assert_eq(TurnPatch::empty().storage_writes.length(), 0)
+}
+
+///|
+test "old turn patch JSON without storage_writes parses as empty" {
+  let old_json = "{\"consumed\":true,\"commit_text\":\"x\",\"delete_before_chars\":1,\"preedit\":null,\"candidates\":null,\"async_requests\":[]}"
+  let parsed = TurnPatch::parse_json(old_json).unwrap()
+  assert_true(parsed.consumed)
+  assert_eq(parsed.commit_text, Some("x"))
+  assert_eq(parsed.delete_before_chars, 1)
+  assert_true(parsed.preedit is None)
+  assert_eq(parsed.storage_writes.length(), 0)
+  // Non-array or malformed entries degrade gracefully instead of failing.
+  let weird = "{\"consumed\":false,\"storage_writes\":{\"key\":\"a\"}}"
+  assert_eq(TurnPatch::parse_json(weird).unwrap().storage_writes.length(), 0)
+  let bad_entry = "{\"consumed\":false,\"storage_writes\":[{\"key\":\"a\",\"data_b64\":\"!!!\"},{\"key\":\"b\"},{\"data_b64\":\"AA==\"},{\"key\":\"c\",\"data_b64\":\"AA==\"}]}"
+  let parsed_bad = TurnPatch::parse_json(bad_entry).unwrap()
+  assert_eq(parsed_bad.storage_writes.length(), 1)
+  assert_eq(parsed_bad.storage_writes[0].key, "c")
+  assert_eq(parsed_bad.storage_writes[0].data, b"\x00")
+}

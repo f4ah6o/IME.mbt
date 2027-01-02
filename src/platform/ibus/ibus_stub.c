@@ -27,7 +27,7 @@ int32_t ibus_ime_event_text_len(void) { return 0; }
 int32_t ibus_ime_event_text_byte(int32_t i) { (void)i; return 0; }
 void ibus_ime_reply_key(int32_t consumed) { (void)consumed; }
 void ibus_ime_commit_text(const uint8_t *t, int32_t n) { (void)t; (void)n; }
-void ibus_ime_update_preedit(const uint8_t *t, int32_t n, int32_t cursor, int32_t visible) { (void)t; (void)n; (void)cursor; (void)visible; }
+void ibus_ime_update_preedit(const uint8_t *t, int32_t n, int32_t cursor, int32_t visible, const uint8_t *starts, const uint8_t *ends, const uint8_t *kinds, int32_t attr_count) { (void)t; (void)n; (void)cursor; (void)visible; (void)starts; (void)ends; (void)kinds; (void)attr_count; }
 void ibus_ime_lookup_begin(int32_t page_size, int32_t cursor_pos, int32_t visible) { (void)page_size; (void)cursor_pos; (void)visible; }
 void ibus_ime_lookup_append(const uint8_t *t, int32_t n) { (void)t; (void)n; }
 void ibus_ime_lookup_end(void) {}
@@ -412,15 +412,39 @@ static void append_empty_dict(dbus_iter_t *parent) {
   p_dbus_message_iter_close_container(parent, &arr);
 }
 
-static void append_empty_variant_array(dbus_iter_t *parent) {
-  dbus_iter_t arr;
-  p_dbus_message_iter_open_container(parent, IBUS_TYPE_ARRAY, "v", &arr);
-  p_dbus_message_iter_close_container(parent, &arr);
+/* Append a variant wrapping an IBusText tuple: (s a{sv} s v). */
+/* Append one IBusAttribute variant: (s a{sv} u u u u) =
+ * (type name, attachments, type, value, start_index, end_index). */
+static void append_ibus_attribute_variant(dbus_iter_t *arr, uint32_t attr_type, uint32_t value, uint32_t start, uint32_t end) {
+  dbus_iter_t var, st;
+  const char *type_name = "IBusAttribute";
+  p_dbus_message_iter_open_container(arr, IBUS_TYPE_VARIANT, "(sa{sv}uuuu)", &var);
+  p_dbus_message_iter_open_container(&var, IBUS_TYPE_STRUCT, 0, &st);
+  p_dbus_message_iter_append_basic(&st, IBUS_TYPE_STRING, &type_name);
+  append_empty_dict(&st);
+  p_dbus_message_iter_append_basic(&st, IBUS_TYPE_UINT32, &attr_type);
+  p_dbus_message_iter_append_basic(&st, IBUS_TYPE_UINT32, &value);
+  p_dbus_message_iter_append_basic(&st, IBUS_TYPE_UINT32, &start);
+  p_dbus_message_iter_append_basic(&st, IBUS_TYPE_UINT32, &end);
+  p_dbus_message_iter_close_container(&var, &st);
+  p_dbus_message_iter_close_container(arr, &var);
 }
 
-/* Append a variant wrapping an IBusText tuple: (s a{sv} s v). */
-static void append_ibus_text_variant(dbus_iter_t *parent, const char *text) {
-  dbus_iter_t var, st, attrs_var, attrs_st;
+/* Decode a little-endian int32 from a MoonBit byte buffer without assuming
+ * pointer alignment or host endianness. */
+static int32_t ibus_read_i32_le(const uint8_t *p) {
+  uint32_t v = (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+  return (int32_t)v;
+}
+
+/* Append a variant wrapping an IBusText tuple: (s a{sv} s v).
+ * `starts`/`ends` are buffers of little-endian int32 character offsets into
+ * the plain text; `kinds[i]` chooses the underline style: 0 = single,
+ * 1 = thick (double). */
+static void append_ibus_text_variant_attrs(dbus_iter_t *parent, const char *text,
+                                           const uint8_t *starts, const uint8_t *ends,
+                                           const uint8_t *kinds, int32_t attr_count) {
+  dbus_iter_t var, st, attrs_var, attrs_st, attr_arr;
   const char *type_name = "IBusText";
   const char *attr_type = "IBusAttrList";
   const char *value = text ? text : "";
@@ -433,11 +457,28 @@ static void append_ibus_text_variant(dbus_iter_t *parent, const char *text) {
   p_dbus_message_iter_open_container(&attrs_var, IBUS_TYPE_STRUCT, 0, &attrs_st);
   p_dbus_message_iter_append_basic(&attrs_st, IBUS_TYPE_STRING, &attr_type);
   append_empty_dict(&attrs_st);
-  append_empty_variant_array(&attrs_st);
+  p_dbus_message_iter_open_container(&attrs_st, IBUS_TYPE_ARRAY, "v", &attr_arr);
+  if (starts && ends && kinds && attr_count > 0) {
+    for (int32_t i = 0; i < attr_count; i++) {
+      int32_t raw_start = ibus_read_i32_le(starts + (size_t)i * 4);
+      int32_t raw_end = ibus_read_i32_le(ends + (size_t)i * 4);
+      uint32_t start = raw_start < 0 ? 0u : (uint32_t)raw_start;
+      uint32_t end = raw_end < 0 ? 0u : (uint32_t)raw_end;
+      if (end <= start) continue;
+      /* IBUS_ATTR_TYPE_UNDERLINE = 1; IBUS_ATTR_UNDERLINE_SINGLE = 1, DOUBLE = 2. */
+      uint32_t attr_value = kinds[i] == 1 ? 2u : 1u;
+      append_ibus_attribute_variant(&attr_arr, 1u, attr_value, start, end);
+    }
+  }
+  p_dbus_message_iter_close_container(&attrs_st, &attr_arr);
   p_dbus_message_iter_close_container(&attrs_var, &attrs_st);
   p_dbus_message_iter_close_container(&st, &attrs_var);
   p_dbus_message_iter_close_container(&var, &st);
   p_dbus_message_iter_close_container(parent, &var);
+}
+
+static void append_ibus_text_variant(dbus_iter_t *parent, const char *text) {
+  append_ibus_text_variant_attrs(parent, text, 0, 0, 0, 0);
 }
 
 /* Candidate list accumulation for UpdateLookupTable. */
@@ -523,14 +564,16 @@ void ibus_ime_commit_text(const uint8_t *text, int32_t len) {
   ibus_send_message(sig);
 }
 
-void ibus_ime_update_preedit(const uint8_t *text, int32_t len, int32_t cursor, int32_t visible) {
+void ibus_ime_update_preedit(const uint8_t *text, int32_t len, int32_t cursor, int32_t visible,
+                             const uint8_t *starts, const uint8_t *ends,
+                             const uint8_t *kinds, int32_t attr_count) {
   (void)len;
   if (!conn || !p_dbus_message_new_signal) return;
   void *sig = p_dbus_message_new_signal(engine_path, IBUS_SIGNAL_IFACE, "UpdatePreeditText");
   if (!sig) return;
   dbus_iter_t it;
   p_dbus_message_iter_init_append(sig, &it);
-  append_ibus_text_variant(&it, (const char *)text);
+  append_ibus_text_variant_attrs(&it, (const char *)text, starts, ends, kinds, attr_count);
   uint32_t c = (uint32_t)(cursor < 0 ? 0 : cursor);
   uint32_t vis = visible ? 1u : 0u;
   uint32_t mode = 0; /* IBUS_ENGINE_PREEDIT_CLEAR */

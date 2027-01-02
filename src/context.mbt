@@ -15,6 +15,7 @@ pub(all) struct EngineTurnOutput {
   mut preedit : Preedit?
   mut candidates : CandidateList?
   async_requests : Array[AsyncRequest]
+  mut storage_writes : Array[StorageWrite]
   mut next_async_id : UInt64
   mut generation : UInt64
 }
@@ -38,6 +39,7 @@ pub fn EngineTurnOutput::new(
     preedit,
     candidates,
     async_requests: [],
+    storage_writes: [],
     next_async_id,
     generation,
   }
@@ -244,6 +246,28 @@ pub fn Context::request_async(
 ///|
 pub fn Context::surrounding_text(self : Context) -> SurroundingText? {
   self.surrounding
+}
+
+///|
+/// Persist a key/value blob for this IME. Multiple writes to the same key in a
+/// single turn are deduplicated in place: the latest data wins while keeping
+/// the key's first-seen position. Hosts record these writes and later replay
+/// them through `InputMethod::on_load_state`.
+pub fn Context::save_state(
+  self : Context,
+  key : String,
+  data : Bytes,
+) -> Unit {
+  let writes = self.output.storage_writes
+  let mut i = 0
+  while i < writes.length() {
+    if writes[i].key == key {
+      writes[i] = { key, data }
+      return
+    }
+    i = i + 1
+  }
+  writes.push({ key, data })
 }
 
 ///|

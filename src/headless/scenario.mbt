@@ -88,54 +88,103 @@ fn sc_bool(map : Map[String, @json.Json], key : String) -> Bool? {
 }
 
 ///|
-fn sc_f1(n : Int32) -> @ime.KeyEvent {
-  @ime.KeyEvent::new(@ime.Key::F(n))
-}
-
-///|
-/// Parse a scenario key name: named keys (`Space`, `Enter`, `Convert`, `F1`..
-/// `F12`, ...) or a single character.
-pub fn parse_scenario_key(name : String) -> @ime.KeyEvent? {
-  match name.to_lower() {
-    "space" => Some(@ime.KeyEvent::new(@ime.Key::Space))
-    "enter" | "return" => Some(@ime.KeyEvent::new(@ime.Key::Enter))
-    "backspace" | "bs" => Some(@ime.KeyEvent::new(@ime.Key::Backspace))
-    "delete" | "del" => Some(@ime.KeyEvent::new(@ime.Key::Delete))
-    "escape" | "esc" => Some(@ime.KeyEvent::new(@ime.Key::Escape))
-    "tab" => Some(@ime.KeyEvent::new(@ime.Key::Tab))
-    "left" => Some(@ime.KeyEvent::new(@ime.Key::Left))
-    "right" => Some(@ime.KeyEvent::new(@ime.Key::Right))
-    "up" => Some(@ime.KeyEvent::new(@ime.Key::Up))
-    "down" => Some(@ime.KeyEvent::new(@ime.Key::Down))
-    "home" => Some(@ime.KeyEvent::new(@ime.Key::Home))
-    "end" => Some(@ime.KeyEvent::new(@ime.Key::End))
-    "pageup" => Some(@ime.KeyEvent::new(@ime.Key::PageUp))
-    "pagedown" => Some(@ime.KeyEvent::new(@ime.Key::PageDown))
-    "convert" => Some(@ime.KeyEvent::new(@ime.Key::Convert))
-    "nonconvert" => Some(@ime.KeyEvent::new(@ime.Key::NonConvert))
-    "kana" => Some(@ime.KeyEvent::new(@ime.Key::Kana))
-    "eisu" => Some(@ime.KeyEvent::new(@ime.Key::Eisu))
-    "zenhan" => Some(@ime.KeyEvent::new(@ime.Key::ZenHan))
-    "f1" => Some(sc_f1(1))
-    "f2" => Some(sc_f1(2))
-    "f3" => Some(sc_f1(3))
-    "f4" => Some(sc_f1(4))
-    "f5" => Some(sc_f1(5))
-    "f6" => Some(sc_f1(6))
-    "f7" => Some(sc_f1(7))
-    "f8" => Some(sc_f1(8))
-    "f9" => Some(sc_f1(9))
-    "f10" => Some(sc_f1(10))
-    "f11" => Some(sc_f1(11))
-    "f12" => Some(sc_f1(12))
+fn sc_base_key(token : String) -> @ime.Key? {
+  match token.to_lower() {
+    "space" => Some(@ime.Key::Space)
+    "enter" | "return" => Some(@ime.Key::Enter)
+    "backspace" | "bs" => Some(@ime.Key::Backspace)
+    "delete" | "del" => Some(@ime.Key::Delete)
+    "escape" | "esc" => Some(@ime.Key::Escape)
+    "tab" => Some(@ime.Key::Tab)
+    "left" => Some(@ime.Key::Left)
+    "right" => Some(@ime.Key::Right)
+    "up" => Some(@ime.Key::Up)
+    "down" => Some(@ime.Key::Down)
+    "home" => Some(@ime.Key::Home)
+    "end" => Some(@ime.Key::End)
+    "pageup" => Some(@ime.Key::PageUp)
+    "pagedown" => Some(@ime.Key::PageDown)
+    "convert" => Some(@ime.Key::Convert)
+    "nonconvert" => Some(@ime.Key::NonConvert)
+    "kana" => Some(@ime.Key::Kana)
+    "eisu" => Some(@ime.Key::Eisu)
+    "zenhan" => Some(@ime.Key::ZenHan)
+    "f1" => Some(@ime.Key::F(1))
+    "f2" => Some(@ime.Key::F(2))
+    "f3" => Some(@ime.Key::F(3))
+    "f4" => Some(@ime.Key::F(4))
+    "f5" => Some(@ime.Key::F(5))
+    "f6" => Some(@ime.Key::F(6))
+    "f7" => Some(@ime.Key::F(7))
+    "f8" => Some(@ime.Key::F(8))
+    "f9" => Some(@ime.Key::F(9))
+    "f10" => Some(@ime.Key::F(10))
+    "f11" => Some(@ime.Key::F(11))
+    "f12" => Some(@ime.Key::F(12))
     _ => {
-      let chars = name.to_array()
+      let chars = token.to_array()
       if chars.length() == 1 {
-        Some(@ime.KeyEvent::char(chars[0]))
+        Some(@ime.Key::Char(chars[0]))
       } else {
         None
       }
     }
+  }
+}
+
+///|
+/// Canonical modifier name for a chord token, or `None` for unknown tokens.
+fn sc_modifier_kind(token : String) -> String? {
+  match token.to_lower() {
+    "shift" => Some("shift")
+    "ctrl" | "control" => Some("ctrl")
+    "alt" | "option" => Some("alt")
+    "super" | "cmd" | "meta" => Some("super")
+    _ => None
+  }
+}
+
+///|
+/// Parse a scenario key name. A key is an optional case-insensitive modifier
+/// chord separated by `+` (`Shift`, `Ctrl`/`Control`, `Alt`/`Option`,
+/// `Super`/`Cmd`/`Meta`, in any order) followed by a named key (`Space`,
+/// `Enter`, `Convert`, `F1`..`F12`, ...) or a single character, for example
+/// `Shift+Left`, `Shift+Space`, `Ctrl+j` or `Ctrl+Shift+Z`. Named keys become
+/// `KeyEvent::new(key, modifiers=mods)`; single characters become
+/// `KeyEvent::char(c, modifiers=mods)` where `c` is the character written in
+/// the scenario (casing preserved) and the shift state is carried by the
+/// modifiers. Unknown tokens return `None`.
+pub fn parse_scenario_key(name : String) -> @ime.KeyEvent? {
+  if name == "" {
+    return None
+  }
+  let parts : Array[String] = []
+  for part in name.split("+") {
+    parts.push(part.to_owned())
+  }
+  if parts.length() == 0 {
+    return None
+  }
+  let mut mods = @ime.Modifiers::none()
+  let mut i = 0
+  while i < parts.length() - 1 {
+    match sc_modifier_kind(parts[i]) {
+      Some("shift") => mods = mods.with_shift(true)
+      Some("ctrl") => mods = mods.with_ctrl(true)
+      Some("alt") => mods = mods.with_alt(true)
+      Some("super") => mods = mods.with_super(true)
+      _ => return None
+    }
+    i = i + 1
+  }
+  let base = parts[parts.length() - 1]
+  if base == "" {
+    return None
+  }
+  match sc_base_key(base) {
+    Some(@ime.Key::Char(c)) => Some(@ime.KeyEvent::char(c, modifiers=mods))
+    Some(key) => Some(@ime.KeyEvent::new(key, modifiers=mods))
+    None => None
   }
 }
 
@@ -146,6 +195,21 @@ fn sc_candidate_texts(list : @ime.CandidateList) -> Array[String] {
     out.push(item.text)
   }
   out
+}
+
+///|
+/// Style name for scenario expectations, matching `protocol`'s `style_to_string`.
+fn sc_style_to_string(style : @ime.PreeditStyle) -> String {
+  match style {
+    @ime.PreeditStyle::Default => "default"
+    @ime.PreeditStyle::None => "none"
+    @ime.PreeditStyle::Underline => "underline"
+    @ime.PreeditStyle::Active => "active"
+    @ime.PreeditStyle::Inactive => "inactive"
+    @ime.PreeditStyle::Highlight => "highlight"
+    @ime.PreeditStyle::Selection => "selection"
+    @ime.PreeditStyle::Incorrect => "incorrect"
+  }
 }
 
 ///|
@@ -235,6 +299,73 @@ fn[M] sc_check_expect(
           )
       }
     None => ()
+  }
+  match expect.get("segments") {
+    Some(@json.Json::Array(items)) => {
+      let expected : Array[(String, String)] = []
+      let mut valid = true
+      let mut i = 0
+      while i < items.length() {
+        match items[i] {
+          @json.Json::Object(smap) =>
+            match (sc_string(smap, "text"), sc_string(smap, "style")) {
+              (Some(text), Some(style)) => expected.push((text, style))
+              (None, _) => {
+                failures.push(prefix + "segments[\{i}] requires 'text'")
+                valid = false
+              }
+              (_, None) => {
+                failures.push(prefix + "segments[\{i}] requires 'style'")
+                valid = false
+              }
+            }
+          _ => {
+            failures.push(prefix + "segments[\{i}] must be an object")
+            valid = false
+          }
+        }
+        i = i + 1
+      }
+      if valid {
+        match host.preedit() {
+          None =>
+            failures.push(
+              prefix +
+              "segments expected \{expected.length()} segment(s), got no preedit",
+            )
+          Some(p) => {
+            let actual = p.segments
+            if actual.length() != expected.length() {
+              failures.push(
+                prefix +
+                "segments count expected \{expected.length()}, got \{actual.length()}",
+              )
+            } else {
+              let mut j = 0
+              while j < expected.length() {
+                let (expected_text, expected_style) = expected[j]
+                let segment = actual[j]
+                if segment.text != expected_text {
+                  failures.push(
+                    prefix +
+                    "segments[\{j}] text expected \"\{expected_text}\", got \"\{segment.text}\"",
+                  )
+                }
+                let actual_style = sc_style_to_string(segment.style)
+                if actual_style != expected_style {
+                  failures.push(
+                    prefix +
+                    "segments[\{j}] style expected \"\{expected_style}\", got \"\{actual_style}\"",
+                  )
+                }
+                j = j + 1
+              }
+            }
+          }
+        }
+      }
+    }
+    _ => ()
   }
   match expect.get("candidates") {
     Some(@json.Json::Null) =>
@@ -395,12 +526,18 @@ fn[M] sc_check_expect(
 ///     {"type": "cursor_rect", "x": 0, "y": 0, "width": 8, "height": 20},
 ///     {"type": "set_buffer", "text": "abc", "cursor": 3},
 ///     {"type": "reset"},
+///     {"type": "restart_session"},
 ///     {"type": "expect", "buffer": "...", "preedit": null, "cursor": 3}
 ///   ]
 /// }
 /// ```
 /// `preedit` is `null` when no preedit should be active and a string for the
 /// plain-text match. `candidates` is `null` or an array of candidate texts.
+/// `segments` is an array of `{"text": "...", "style": "..."}` entries
+/// compared in order against the preedit segments. `restart_session` creates a
+/// fresh engine from `make_engine`, carries over the host's persisted storage,
+/// keeps the committed client buffer/cursor (preedit and candidates are
+/// dropped), loads persisted state and continues on the new host.
 pub fn[M : @ime.InputMethod] run_scenario_json(
   json : String,
   make_engine : () -> M,
@@ -418,7 +555,7 @@ pub fn[M : @ime.InputMethod] run_scenario_json(
       if steps.length() == 0 {
         return ScenarioReport::failed(name, "scenario has no steps")
       }
-      let host = HeadlessHost::new(make_engine())
+      let mut host = HeadlessHost::new(make_engine())
       match sc_string(root, "initial_buffer") {
         Some(text) =>
           match sc_int(root, "initial_cursor") {
@@ -487,6 +624,13 @@ pub fn[M : @ime.InputMethod] run_scenario_json(
               "reset" => {
                 host.session().reset()
                 host.apply_last_output()
+              }
+              "restart_session" => {
+                let saved_buffer = host.buffer()
+                let saved_cursor = host.cursor_char()
+                let carried = host.storage()
+                host = HeadlessHost::new_with_storage(make_engine(), carried)
+                host.set_buffer(saved_buffer, cursor=saved_cursor)
               }
               "expect" => sc_check_expect(host, step, si, failures)
               _ => failures.push("step \{si + 1}: unknown step type '\{kind}'")

@@ -55,6 +55,42 @@ STDMETHODIMP CImeEditSession::DoEditSession(TfEditCookie ec) {
   return service_->ApplyEdit(nullptr, edit_, ec);
 }
 
+CImeSyncSurroundingEditSession::CImeSyncSurroundingEditSession(CImeTextService *service)
+    : service_(service) {
+  InterlockedIncrement(&g_objectCount);
+  if (service_) service_->AddRef();
+}
+
+STDMETHODIMP CImeSyncSurroundingEditSession::QueryInterface(REFIID riid, void **ppv) {
+  if (!ppv) return E_INVALIDARG;
+  if (IsEqualIID(riid, IID_IUnknown) || IsEqualIID(riid, IID_ITfEditSession)) {
+    *ppv = static_cast<ITfEditSession *>(this);
+    AddRef();
+    return S_OK;
+  }
+  *ppv = nullptr;
+  return E_NOINTERFACE;
+}
+
+STDMETHODIMP_(ULONG) CImeSyncSurroundingEditSession::AddRef() {
+  return static_cast<ULONG>(++ref_count_);
+}
+
+STDMETHODIMP_(ULONG) CImeSyncSurroundingEditSession::Release() {
+  LONG count = --ref_count_;
+  if (count == 0) {
+    if (service_) service_->Release();
+    InterlockedDecrement(&g_objectCount);
+    delete this;
+  }
+  return static_cast<ULONG>(count);
+}
+
+STDMETHODIMP CImeSyncSurroundingEditSession::DoEditSession(TfEditCookie ec) {
+  if (service_) service_->SyncSurroundingText(ec);
+  return S_OK;
+}
+
 HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit, TfEditCookie ec) {
   if (!context && !context_) return E_FAIL;
   ITfContext *ctx = context ? context : context_;
@@ -168,6 +204,60 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
       }
     }
     if (range) {
+      // Apply per-segment display attributes: the focused clause (Active /
+      // Highlight / Selection) gets the thick colored underline atom, other
+      // styled segments get the single-underline atom, None clears it.
+      ITfProperty *display_attr = nullptr;
+      if (SUCCEEDED(ctx->GetProperty(GUID_PROP_ATTRIBUTE, &display_attr)) && display_attr) {
+        display_attr->Clear(ec, range);
+        const int total = static_cast<int>(edit.preedit.size());
+        if (edit.segments.empty()) {
+          if (underline_atom_ != 0) {
+            VARIANT var;
+            var.vt = VT_I4;
+            var.lVal = static_cast<LONG>(underline_atom_);
+            display_attr->SetValue(ec, range, &var);
+          }
+        } else {
+          for (const PendingSegment &seg : edit.segments) {
+            int start = seg.start_utf16 < 0 ? 0 : seg.start_utf16;
+            int end = seg.end_utf16 > total ? total : seg.end_utf16;
+            if (end <= start) continue;
+            TfGuidAtom atom = 0;
+            switch (seg.style) {
+              case PendingSegmentStyle::None:
+                atom = 0;
+                break;
+              case PendingSegmentStyle::Active:
+              case PendingSegmentStyle::Highlight:
+              case PendingSegmentStyle::Selection:
+                atom = active_atom_;
+                break;
+              default:
+                atom = underline_atom_;
+                break;
+            }
+            if (atom == 0) continue;
+            ITfRange *sub = nullptr;
+            if (SUCCEEDED(range->Clone(&sub)) && sub) {
+              LONG shifted = 0;
+              if (start > 0) {
+                sub->ShiftStart(ec, static_cast<LONG>(start), &shifted, nullptr);
+              }
+              int trim = total - end;
+              if (trim > 0) {
+                sub->ShiftEnd(ec, -static_cast<LONG>(trim), &shifted, nullptr);
+              }
+              VARIANT var;
+              var.vt = VT_I4;
+              var.lVal = static_cast<LONG>(atom);
+              display_attr->SetValue(ec, sub, &var);
+              sub->Release();
+            }
+          }
+        }
+        display_attr->Release();
+      }
       // Place a collapsed caret at preedit_cursor_utf16 (UTF-16 code units).
       ITfRange *caret_range = nullptr;
       if (SUCCEEDED(range->Clone(&caret_range)) && caret_range) {
@@ -228,11 +318,14 @@ void CImeTextService::OnEditFinished() {
 }
 
 std::string CImeTextService::GenerateAsyncPayload(const std::string &tag, const std::string &payload) {
-  // Host extension point: replace with a real LLM / dictionary worker call.
-  // Returning an empty payload keeps the engine's synchronous candidates.
-  (void)tag;
-  (void)payload;
-  return std::string();
+  // Blocking host query: prefers a registered C handler, otherwise talks to
+  // the warm stdio JSONL worker (worker_cmd / IME_MBT_WORKER_CMD). Returns a
+  // malloc'ed UTF-8 string or NULL when no worker is available.
+  char *result = ime_mbt_host_run_async_query(tag.c_str(), payload.c_str());
+  if (!result) return std::string();
+  std::string out(result);
+  ime_mbt_host_free_cstr(result);
+  return out;
 }
 
 void CImeTextService::QueueAsyncResult(uint64_t ticket_id, uint64_t generation,

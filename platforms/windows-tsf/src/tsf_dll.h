@@ -32,10 +32,44 @@ static const CLSID CLSID_ImeMbtTextService = IME_MBT_CLSID_INIT;
 // {8B6C2D3E-4F50-4B6C-9D7E-8F90A1234567} by default.
 static const GUID GUID_ImeMbtProfile = IME_MBT_PROFILE_GUID_INIT;
 
+// Display attribute GUIDs registered with ITfCategoryMgr::RegisterGUID and
+// exposed through ITfDisplayAttributeProvider. The focused clause uses a
+// thick colored underline; other preedit clauses use a single underline.
+// {7C2A4E91-3B5D-4F2A-9C1E-2D4B5A6E7F80}
+static const GUID GUID_ImeMbtDisplayAttributeActive = {
+    0x7c2a4e91, 0x3b5d, 0x4f2a, {0x9c, 0x1e, 0x2d, 0x4b, 0x5a, 0x6e, 0x7f, 0x80}};
+// {7C2A4E92-3B5D-4F2A-9C1E-2D4B5A6E7F80}
+static const GUID GUID_ImeMbtDisplayAttributeUnderline = {
+    0x7c2a4e92, 0x3b5d, 0x4f2a, {0x9c, 0x1e, 0x2d, 0x4b, 0x5a, 0x6e, 0x7f, 0x80}};
+
+#ifndef IME_MBT_STATE_ID
+#define IME_MBT_STATE_ID "ime-mbt"
+#endif
+
 extern HINSTANCE g_hInst;
 extern LONG g_objectCount;
 
 class CImeTextService;
+
+// Style of one preedit.segments entry (mirrors @ime.PreeditStyle).
+enum class PendingSegmentStyle {
+  Default,
+  None,
+  Underline,
+  Active,
+  Inactive,
+  Highlight,
+  Selection,
+  Incorrect,
+};
+
+// One styled preedit segment with a UTF-16 code-unit range relative to the
+// start of PendingEdit::preedit.
+struct PendingSegment {
+  int start_utf16 = 0;
+  int end_utf16 = 0;
+  PendingSegmentStyle style = PendingSegmentStyle::Default;
+};
 
 struct PendingEdit {
   bool has_commit = false;
@@ -43,6 +77,7 @@ struct PendingEdit {
   bool has_preedit = false;
   std::wstring preedit;
   int preedit_cursor = 0;
+  std::vector<PendingSegment> segments;
   int delete_before_utf16 = 0;
   int delete_after_utf16 = 0;
   bool set_rect = false;
@@ -71,9 +106,25 @@ class CImeEditSession : public ITfEditSession {
   PendingEdit edit_;
 };
 
+// Read-only edit session used before key processing to snapshot surrounding
+// text (UTF-16 offsets) into the session.
+class CImeSyncSurroundingEditSession : public ITfEditSession {
+ public:
+  explicit CImeSyncSurroundingEditSession(CImeTextService *service);
+  STDMETHODIMP QueryInterface(REFIID riid, void **ppv) override;
+  STDMETHODIMP_(ULONG) AddRef() override;
+  STDMETHODIMP_(ULONG) Release() override;
+  STDMETHODIMP DoEditSession(TfEditCookie ec) override;
+
+ private:
+  std::atomic<LONG> ref_count_{1};
+  CImeTextService *service_;
+};
+
 class CImeTextService : public ITfTextInputProcessorEx,
                         public ITfKeyEventSink,
-                        public ITfCompositionSink {
+                        public ITfCompositionSink,
+                        public ITfDisplayAttributeProvider {
  public:
   CImeTextService();
   ~CImeTextService();
@@ -101,9 +152,15 @@ class CImeTextService : public ITfTextInputProcessorEx,
   // ITfCompositionSink
   STDMETHODIMP OnCompositionTerminated(TfEditCookie ecWrite, ITfComposition *pComposition) override;
 
+  // ITfDisplayAttributeProvider
+  STDMETHODIMP EnumDisplayAttributeInfo(IEnumTfDisplayAttributeInfo **ppEnum) override;
+  STDMETHODIMP GetDisplayAttributeInfo(REFGUID guidInfo, ITfDisplayAttributeInfo **ppInfo) override;
+
   // Helpers used by the edit session
   HRESULT ApplyEdit(ITfContext *context, const PendingEdit &edit, TfEditCookie ec);
   void OnEditFinished();
+  // Snapshot up to 64 UTF-16 units before/after the caret into the session.
+  void SyncSurroundingText(TfEditCookie ec);
   void QueueAsyncResult(uint64_t ticket_id, uint64_t generation, const std::string &tag,
                         const std::string &payload);
   void HandleAsyncDelivery(uint64_t ticket_id, uint64_t generation, const std::string &payload);
@@ -124,6 +181,9 @@ class CImeTextService : public ITfTextInputProcessorEx,
   int32_t engine_id_ = 0;
   RECT rect_ = {0, 0, 0, 0};
   HWND hwnd_ = nullptr;
+  std::string state_dir_;
+  TfGuidAtom active_atom_ = 0;
+  TfGuidAtom underline_atom_ = 0;
   std::mutex queue_lock_;
   std::vector<PendingEdit> pending_;
 };

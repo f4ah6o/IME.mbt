@@ -79,6 +79,7 @@ fn macos_info_plist(manifest : Manifest) -> String {
   let name = xml_escape(manifest.name)
   let version = xml_escape(manifest.version)
   let language = xml_escape(manifest.language)
+  let worker_cmd = xml_escape(manifest.worker_cmd)
   [
     "<?xml version=\"1.0\" encoding=\"UTF-8\"?>",
     "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">",
@@ -94,6 +95,7 @@ fn macos_info_plist(manifest : Manifest) -> String {
     "  <key>LSBackgroundOnly</key><true/>",
     "  <key>InputMethodConnectionName</key><string>\{bundle_id}.Connection</string>",
     "  <key>InputMethodServerControllerClass</key><string>ImeMbtController</string>",
+    "  <key>IMEWorkerCommand</key><string>\{worker_cmd}</string>",
     "  <key>TISInputSourceID</key><string>\{bundle_id}</string>",
     "  <key>TISIntendedLanguage</key><string>\{language}</string>",
     "  <key>ComponentInputModeDict</key>",
@@ -273,6 +275,8 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         shell_quote(project) +
         " -DIME_MBT_ID=" +
         shell_quote(manifest.id) +
+        " -DIME_MBT_WORKER_CMD=" +
+        shell_quote(manifest.worker_cmd) +
         " && cmake --build " +
         shell_quote(build_dir)
       if run_command(cmd) != 0 {
@@ -398,6 +402,8 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         shell_quote(root) +
         " -DIME_MBT_PROJECT=" +
         shell_quote(project) +
+        " -DIME_MBT_WORKER_CMD=" +
+        shell_quote(manifest.worker_cmd) +
         " && cmake --build " +
         shell_quote(build_dir) +
         " --config Release"

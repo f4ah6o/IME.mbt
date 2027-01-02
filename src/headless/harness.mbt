@@ -8,19 +8,77 @@ pub struct HeadlessHost[M] {
   client : @client.VirtualTextField
   patches : Array[@protocol.TurnPatch]
   tickets : Array[@ime.AsyncTicket]
+  storage : Map[String, Bytes]
 }
 
 ///|
-pub fn[M : @ime.InputMethod] HeadlessHost::new(im : M) -> HeadlessHost[M] {
+fn[M : @ime.InputMethod] headless_host_fresh(
+  im : M,
+  storage : Map[String, Bytes],
+) -> HeadlessHost[M] {
   let client = @client.VirtualTextField::new()
   client.on_enter()
   let session = @ime.Session::new(im)
   session.sync_surrounding_text(client.surrounding_text())
   session.set_cursor_rect(client.cursor_rect())
-  let host : HeadlessHost[M] = { session, client, patches: [], tickets: [], }
+  let host : HeadlessHost[M] = { session, client, patches: [], tickets: [], storage }
   session.activate()
   host.apply_last_output()
   host
+}
+
+///|
+pub fn[M : @ime.InputMethod] HeadlessHost::new(im : M) -> HeadlessHost[M] {
+  let empty : Map[String, Bytes] = Map([])
+  headless_host_fresh(im, empty)
+}
+
+///|
+/// Create a fresh host whose in-memory storage starts with a copy of `storage`,
+/// then replay every persisted entry into the engine via `load_persisted`.
+/// Activation/load patches are recorded in the new host's patch log.
+pub fn[M : @ime.InputMethod] HeadlessHost::new_with_storage(
+  im : M,
+  storage : Map[String, Bytes],
+) -> HeadlessHost[M] {
+  let host = HeadlessHost::new(im)
+  for pair in storage.to_array() {
+    let (key, data) = pair
+    host.storage.set(key, data)
+  }
+  host.load_persisted()
+  host
+}
+
+///|
+/// Persisted in-memory storage. Returns a copy, so mutating it does not
+/// affect the host.
+pub fn[M] HeadlessHost::storage(self : HeadlessHost[M]) -> Map[String, Bytes] {
+  self.storage.copy()
+}
+
+///|
+/// Dispatch every persisted entry to `Session::load_state` in sorted key
+/// order and apply each resulting output (activating the engine, recording
+/// patches and writing any new state).
+pub fn[M : @ime.InputMethod] HeadlessHost::load_persisted(
+  self : HeadlessHost[M],
+) -> Unit {
+  let keys : Array[String] = []
+  for pair in self.storage.to_array() {
+    let (key, _) = pair
+    keys.push(key)
+  }
+  keys.sort()
+  for key in keys {
+    match self.storage.get(key) {
+      Some(data) => {
+        self.session.load_state(key, data)
+        self.apply_last_output()
+      }
+      None => ()
+    }
+  }
 }
 
 ///|
@@ -108,6 +166,9 @@ pub fn[M] HeadlessHost::apply_last_output(self : HeadlessHost[M]) -> Unit {
       }
       self.session.sync_surrounding_text(self.client.surrounding_text())
       self.session.set_cursor_rect(self.client.cursor_rect())
+      for write in patch.storage_writes {
+        self.storage.set(write.key, write.data)
+      }
       for request in patch.async_requests {
         self.tickets.push(request.ticket)
       }

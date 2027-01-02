@@ -1,0 +1,25 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/examples/mime_ime"
+
+import {
+  "f4ah6o/ime",
+  "f4ah6o/ime/ja",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct MimeIME {
+  // private fields
+}
+pub fn MimeIME::fork_session(Self) -> Self
+pub fn MimeIME::history(Self) -> @ja.HistoryStore
+pub fn MimeIME::is_converting(Self) -> Bool
+pub fn MimeIME::new() -> Self
+pub impl @ime.InputMethod for MimeIME
+
+// Type aliases
+
+// Traits

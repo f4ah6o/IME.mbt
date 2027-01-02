@@ -51,7 +51,119 @@ extern "C" fn wl_ime_set_preedit(
 extern "C" fn wl_ime_commit_string(text : Bytes, len : Int32) -> Unit = "wl_ime_commit_string"
 
 ///|
-let wl_session : Array[@ime.Session[@romaji.RomajiIME]?] = [None]
+/// Engine variants selectable with IME_MBT_ENGINE. The daemon dispatches the
+/// same InputMethod trait calls as the native FFI so every bundled engine
+/// (romaji, SKK, AI, MIME) works in the Wayland backend.
+priv enum WlEngine {
+  Romaji(@romaji.RomajiIME)
+  Skk(@skk.SkkIME)
+  Ai(@ai.AiIME)
+  Mime(@mime.MimeIME)
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_key(self, event, cx) {
+  match self {
+    WlEngine::Romaji(im) => @ime.InputMethod::on_key(im, event, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_key(im, event, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_key(im, event, cx)
+    WlEngine::Mime(im) => @ime.InputMethod::on_key(im, event, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_activate(self, cx) {
+  match self {
+    WlEngine::Romaji(im) => @ime.InputMethod::on_activate(im, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_activate(im, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_activate(im, cx)
+    WlEngine::Mime(im) => @ime.InputMethod::on_activate(im, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_deactivate(self, cx) {
+  match self {
+    WlEngine::Romaji(im) => @ime.InputMethod::on_deactivate(im, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_deactivate(im, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_deactivate(im, cx)
+    WlEngine::Mime(im) => @ime.InputMethod::on_deactivate(im, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_reset(self, cx) {
+  match self {
+    WlEngine::Romaji(im) => @ime.InputMethod::on_reset(im, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_reset(im, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_reset(im, cx)
+    WlEngine::Mime(im) => @ime.InputMethod::on_reset(im, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_surrounding_text(self, text, cx) {
+  match self {
+    WlEngine::Romaji(im) =>
+      @ime.InputMethod::on_surrounding_text(im, text, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_surrounding_text(im, text, cx)
+    WlEngine::Mime(im) =>
+      @ime.InputMethod::on_surrounding_text(im, text, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_candidate_select(self, index, cx) {
+  match self {
+    WlEngine::Romaji(im) =>
+      @ime.InputMethod::on_candidate_select(im, index, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_candidate_select(im, index, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_candidate_select(im, index, cx)
+    WlEngine::Mime(im) =>
+      @ime.InputMethod::on_candidate_select(im, index, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_async_result(self, result, cx) {
+  match self {
+    WlEngine::Romaji(im) => @ime.InputMethod::on_async_result(im, result, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_async_result(im, result, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_async_result(im, result, cx)
+    WlEngine::Mime(im) => @ime.InputMethod::on_async_result(im, result, cx)
+  }
+}
+
+///|
+impl @ime.InputMethod for WlEngine with fn on_load_state(self, key, data, cx) {
+  match self {
+    WlEngine::Romaji(im) =>
+      @ime.InputMethod::on_load_state(im, key, data, cx)
+    WlEngine::Skk(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+    WlEngine::Ai(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+    WlEngine::Mime(im) => @ime.InputMethod::on_load_state(im, key, data, cx)
+  }
+}
+
+///|
+/// Pick the engine from IME_MBT_ENGINE (case-insensitive): mime, romaji, skk,
+/// or ai. Unknown or unset values fall back to the romaji-kana engine.
+fn wl_select_engine() -> WlEngine {
+  let name = match @env.get_env_var("IME_MBT_ENGINE") {
+    Some(value) => value.to_lower()
+    None => "romaji"
+  }
+  match name {
+    "mime" => WlEngine::Mime(@mime.MimeIME::new())
+    "skk" => WlEngine::Skk(@skk.SkkIME::new())
+    "ai" => WlEngine::Ai(@ai.AiIME::new())
+    _ => WlEngine::Romaji(@romaji.RomajiIME::new())
+  }
+}
+
+///|
+let wl_session : Array[@ime.Session[WlEngine]?] = [None]
 
 ///|
 fn wl_modifiers(bits : Int32) -> @ime.Modifiers {
@@ -102,9 +214,30 @@ fn wl_utf8_cstr(text : String) -> Bytes {
 }
 
 ///|
+/// UTF-8 byte range of the first Active preedit segment, if any. Wayland
+/// compositors highlight bytes [cursor_begin, cursor_end) as the focused
+/// clause, so the cursor is widened to the whole active clause.
+fn wl_active_segment_range(p : @ime.Preedit) -> (Int32, Int32)? {
+  let mut offset = 0
+  let mut found : (Int32, Int32)? = None
+  for seg in p.segments {
+    let len = @encoding.utf8_length(seg.text)
+    match found {
+      None =>
+        if seg.style == @ime.PreeditStyle::Active {
+          found = Some((offset, offset + len))
+        }
+      Some(_) => ()
+    }
+    offset = offset + len
+  }
+  found
+}
+
+///|
 /// Send the pending preedit/commit/deletion requests and commit them with the
 /// latest serial received from the compositor.
-fn wl_flush_turn(session : @ime.Session[@romaji.RomajiIME]) -> Unit {
+fn wl_flush_turn(session : @ime.Session[WlEngine]) -> Unit {
   match session.take_output() {
     Some(output) => {
       let patch = @protocol.TurnPatch::from_output(output)
@@ -125,8 +258,19 @@ fn wl_flush_turn(session : @ime.Session[@romaji.RomajiIME]) -> Unit {
         Some(p) => {
           let text = p.plain_text()
           let bytes = wl_utf8_cstr(text)
-          let cursor = p.cursor_utf8()
-          wl_ime_set_preedit(bytes, @encoding.utf8_length(text), cursor, cursor)
+          let (cursor_begin, cursor_end) = match wl_active_segment_range(p) {
+            Some(range) => range
+            None => {
+              let cursor = p.cursor_utf8()
+              (cursor, cursor)
+            }
+          }
+          wl_ime_set_preedit(
+            bytes,
+            @encoding.utf8_length(text),
+            cursor_begin,
+            cursor_end,
+          )
         }
         None => {
           let empty = wl_utf8_cstr("")
@@ -179,7 +323,7 @@ fn main {
     )
     return
   }
-  let session = @ime.Session::new(@romaji.RomajiIME::new())
+  let session = @ime.Session::new(wl_select_engine())
   wl_session[0] = Some(session)
   let mut running = true
   while running {

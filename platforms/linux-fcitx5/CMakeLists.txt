@@ -9,6 +9,7 @@ get_filename_component(DEFAULT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE
 set(IME_MBT_ROOT "${DEFAULT_ROOT}" CACHE PATH "ime.mbt framework root")
 set(IME_MBT_PROJECT "${IME_MBT_ROOT}" CACHE PATH "IME project root")
 set(IME_MBT_ID "ime-mbt" CACHE STRING "Input method id used for the addon/libraries")
+set(IME_MBT_WORKER_CMD "" CACHE STRING "Async worker command forwarded from ime.toml worker_cmd")
 set(IME_MBT_FFI_LIB "" CACHE FILEPATH "Path to compiled MoonBit foreign_library static archive (.a)")
 set(IME_MBT_FFI_C "" CACHE FILEPATH "Path to generated MoonBit foreign_library C source for -fPIC shared module builds")
 set(IME_MBT_MOON_HOME "" CACHE PATH "Path to MoonBit installation root (~/.moon) containing include/ and lib/runtime")
@@ -60,11 +61,24 @@ add_library(${ADDON_LIBRARY} MODULE
 )
 
 target_include_directories(${ADDON_LIBRARY} PRIVATE
+  "${CMAKE_CURRENT_BINARY_DIR}"
   "${IME_MBT_ROOT}/src/ffi/include"
   "${IME_MBT_MOON_HOME}/include"
 )
 
 target_link_libraries(${ADDON_LIBRARY} PRIVATE Fcitx5::Core)
+# Addon id used for the per-user state directory (history persistence).
+target_compile_definitions(${ADDON_LIBRARY} PRIVATE IME_MBT_ADDON_ID="${IME_MBT_ID}")
+
+# Embed worker_cmd through a generated header rather than a raw compile
+# definition so backslashes, quotes and semicolons survive the C string literal.
+set(IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD}")
+string(REPLACE "\\" "\\\\" IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD_C}")
+string(REPLACE "\"" "\\\"" IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD_C}")
+configure_file(
+  "${IME_MBT_ROOT}/platforms/common/ime_mbt_worker_cmd.h.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/ime_mbt_worker_cmd.h"
+  @ONLY)
 
 if(IME_MBT_FFI_C AND IME_MBT_MOON_HOME)
   file(GLOB_RECURSE IME_MBT_RUNTIME_C "${IME_MBT_MOON_HOME}/lib/*runtime*.c")

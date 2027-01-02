@@ -11,6 +11,7 @@ pub(all) struct Manifest {
   mut tsf_profile_guid : String
   mut ui : String
   mut description : String
+  mut worker_cmd : String
 }
 
 ///|
@@ -25,6 +26,7 @@ pub fn Manifest::default() -> Manifest {
     tsf_profile_guid: "{00000000-0000-4000-8000-000000000002}",
     ui: "native",
     description: "Input method built with ime.mbt",
+    worker_cmd: "",
   }
 }
 
@@ -95,6 +97,7 @@ pub fn Manifest::from_toml(text : String) -> Manifest {
           "tsf_profile_guid" => manifest.tsf_profile_guid = value
           "ui" => manifest.ui = value
           "description" => manifest.description = value
+          "worker_cmd" => manifest.worker_cmd = value
           _ => ()
         }
       }
@@ -134,6 +137,10 @@ pub fn Manifest::to_toml(self : Manifest) -> String {
   )
   out.write_string("ui = " + toml_string(self.ui) + "\n")
   out.write_string("description = " + toml_string(self.description) + "\n")
+  out.write_string(
+    "# Optional async worker command, e.g. \"python3 scripts/zenz_worker_example.py\" (empty disables async).\n",
+  )
+  out.write_string("worker_cmd = " + toml_string(self.worker_cmd) + "\n")
   out.to_string()
 }
 
@@ -152,6 +159,7 @@ pub fn Manifest::new_project(name : String) -> Manifest {
     tsf_profile_guid: generate_uuid(upper=true, braces=true),
     ui: "native",
     description: name + " — an input method built with ime.mbt",
+    worker_cmd: "",
   }
 }
 

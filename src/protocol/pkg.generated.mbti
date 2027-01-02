@@ -27,6 +27,7 @@ pub(all) struct TurnPatch {
   preedit_cursor_utf16 : Int32
   candidates : @ime.CandidateList?
   async_requests : Array[@ime.AsyncRequest]
+  storage_writes : Array[@ime.StorageWrite]
 }
 pub fn TurnPatch::empty() -> Self
 pub fn TurnPatch::from_json(@json.Json) -> Self?
