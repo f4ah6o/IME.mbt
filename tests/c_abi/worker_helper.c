@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <process.h>
+#include <windows.h>
 #else
 #include <unistd.h>
 #endif
@@ -174,6 +175,8 @@ static void print_json_escaped(const char *text) {
 
 int main(int argc, char **argv) {
   int plain = (argc > 1 && strcmp(argv[1], "plain") == 0);
+  int error_mode = (argc > 1 && strcmp(argv[1], "error") == 0);
+  int hang = (argc > 1 && strcmp(argv[1], "hang") == 0);
   if (argc > 1 && strcmp(argv[1], "exit") == 0) return 0;
 #ifdef _WIN32
   _setmode(_fileno(stdin), _O_BINARY);
@@ -199,6 +202,25 @@ int main(int argc, char **argv) {
       free(tag);
       free(payload);
       break;
+    }
+    if (hang) {
+      /* Simulate a stalled model: read the request but never respond. The
+       * host's worker timeout must bound the wait and kill this process. */
+#ifdef _WIN32
+      Sleep(60000);
+#else
+      sleep(60);
+#endif
+      free(tag);
+      free(payload);
+      break;
+    }
+    if (error_mode) {
+      fputs("{\"error\":\"synthetic failure\"}\n", stdout);
+      fflush(stdout);
+      free(tag);
+      free(payload);
+      continue;
     }
     if (plain) {
       printf("plain:%s:%s|pid=%s\n", tag, payload, pidbuf);

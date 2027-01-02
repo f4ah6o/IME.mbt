@@ -11,6 +11,7 @@ endif()
 get_filename_component(DEFAULT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 set(IME_MBT_ROOT "${DEFAULT_ROOT}" CACHE PATH "ime.mbt framework root")
 set(IME_MBT_PROJECT "${IME_MBT_ROOT}" CACHE PATH "IME project root")
+set(IME_MBT_WORKER_CMD "" CACHE STRING "Async worker command forwarded from ime.toml worker_cmd")
 if(NOT DEFINED MOON_HOME)
   if(DEFINED ENV{MOON_HOME})
     set(MOON_HOME "$ENV{MOON_HOME}")
@@ -152,7 +153,10 @@ target_include_directories(ime_mbt_tsf PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${IME_MBT_ROOT}/src/ffi/include"
   "${MOON_HOME}/include")
-target_compile_definitions(ime_mbt_tsf PRIVATE UNICODE _UNICODE NOMINMAX IME_MBT_STATE_ID="${IME_MBT_ID}")
+target_compile_definitions(ime_mbt_tsf PRIVATE
+  UNICODE _UNICODE NOMINMAX
+  IME_MBT_STATE_ID="${IME_MBT_ID}"
+  IME_MBT_WORKER_CMD_DEFAULT="${IME_MBT_WORKER_CMD}")
 target_link_libraries(ime_mbt_tsf PRIVATE
   "${FFI_ARCHIVE}"
   advapi32 ole32 oleaut32 user32 shell32 uuid ws2_32 bcrypt)

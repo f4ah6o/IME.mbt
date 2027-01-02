@@ -42,6 +42,10 @@
 #define IME_MBT_ADDON_ID "ime-mbt"
 #endif
 
+#ifndef IME_MBT_WORKER_CMD_DEFAULT
+#define IME_MBT_WORKER_CMD_DEFAULT ""
+#endif
+
 namespace {
 
 class ImeCandidateWord final : public fcitx::CandidateWord {
@@ -339,6 +343,19 @@ struct EngineAlive {
   std::atomic<bool> alive{true};
 };
 
+// Prefer the runtime environment override, then the worker_cmd forwarded from
+// ime.toml by `ime install` as a compile definition.
+void ConfigureWorkerCommand() {
+  const char *env_cmd = std::getenv("IME_MBT_WORKER_CMD");
+  if (env_cmd && *env_cmd) {
+    ime_mbt_host_set_worker_command(env_cmd);
+    return;
+  }
+  if (IME_MBT_WORKER_CMD_DEFAULT[0] != '\0') {
+    ime_mbt_host_set_worker_command(IME_MBT_WORKER_CMD_DEFAULT);
+  }
+}
+
 // Owned by the worker job and then by the scheduled event-loop callback;
 // contains no fcitx UI objects other than the opaque context pointer, which
 // is only dereferenced (via the session map) on the event-loop thread.
@@ -348,6 +365,7 @@ struct AsyncJob {
   fcitx::Instance *instance = nullptr;
   fcitx::InputContext *ic = nullptr;
   int32_t sid = 0;
+  uint64_t epoch = 0;
   uint64_t ticket_id = 0;
   uint64_t generation = 0;
   std::string tag;
@@ -363,6 +381,7 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
         alive_(std::make_shared<EngineAlive>()),
         state_dir_(compute_state_dir()) {
     ime_mbt_host_init();
+    ConfigureWorkerCommand();
     worker_ = ime_mbt_host_worker_new(2);
     engine_id_ = create_engine_from_env();
     if (instance_ != nullptr) {
@@ -376,6 +395,7 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
               ime_mbt_session_free(it->second);
               sessions_.erase(it);
             }
+            session_epochs_.erase(icEvent.inputContext());
           });
       surrounding_handler_ = instance_->watchEvent(
           fcitx::EventType::InputContextSurroundingTextUpdated,
@@ -467,10 +487,15 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
   }
 
   // Called on the fcitx event-loop thread once a worker query has finished.
-  void complete_async(fcitx::InputContext *ic, int32_t sid, uint64_t ticket_id,
-                      uint64_t generation, const std::string &payload) {
+  // The monotonic epoch rejects late results after an InputContext address or
+  // FFI session slot has been reused by a different input context.
+  void complete_async(fcitx::InputContext *ic, int32_t sid, uint64_t epoch,
+                      uint64_t ticket_id, uint64_t generation,
+                      const std::string &payload) {
     auto it = sessions_.find(ic);
     if (it == sessions_.end() || it->second != sid) return;
+    auto epoch_it = session_epochs_.find(ic);
+    if (epoch_it == session_epochs_.end() || epoch_it->second != epoch) return;
     ime_mbt_host_deliver_async(sid, ticket_id, generation, payload.c_str());
     apply_patch(ic);
   }
@@ -484,6 +509,7 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
     int32_t sid = ime_mbt_session_new(engine_id_);
     if (sid <= 0) return 0;
     sessions_[ic] = sid;
+    session_epochs_[ic] = ++next_session_epoch_;
     if (!state_dir_.empty()) {
       // Restore persisted history (Zstd or raw fallback) before activation.
       ime_mbt_host_autoload_session_key(sid, state_dir_.c_str(), "history");
@@ -504,6 +530,9 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
   }
 
   void dispatch_async_requests(fcitx::InputContext *ic, int32_t sid, const std::string &patch) {
+    uint64_t epoch = 0;
+    auto epoch_it = session_epochs_.find(ic);
+    if (epoch_it != session_epochs_.end()) epoch = epoch_it->second;
     size_t pos = patch.find("\"async_requests\":");
     if (pos == std::string::npos) return;
     auto arr_start = patch.find('[', pos);
@@ -536,6 +565,7 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
         job->instance = instance_;
         job->ic = ic;
         job->sid = sid;
+        job->epoch = epoch;
         job->ticket_id = ticket;
         job->generation = generation;
         job->tag = std::move(tag);
@@ -697,12 +727,16 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
   std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> ic_destroyed_handler_;
   std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> surrounding_handler_;
   std::unordered_map<fcitx::InputContext *, int32_t> sessions_;
+  std::unordered_map<fcitx::InputContext *, uint64_t> session_epochs_;
+  uint64_t next_session_epoch_ = 0;
 };
 
 void run_async_job(void *user_data) {
   std::unique_ptr<AsyncJob> job(static_cast<AsyncJob *>(user_data));
   if (!job) return;
-  // Blocking query; the host serializes subprocess-worker access and runs any
+  // Skip queued jobs immediately once the addon is shutting down.
+  if (!job->alive || !job->alive->alive.load()) return;
+  // Bounded query; the host serializes subprocess-worker access and runs any
   // registered C handler first. Result is a malloc'ed UTF-8 string or NULL.
   char *result = ime_mbt_host_run_async_query(job->tag.c_str(), job->payload.c_str());
   std::string response;
@@ -719,8 +753,8 @@ void run_async_job(void *user_data) {
     if (!shared->alive || !shared->alive->alive.load()) return;
     ImeMbtEngine *engine = shared->engine;
     if (!engine) return;
-    engine->complete_async(shared->ic, shared->sid, shared->ticket_id,
-                           shared->generation, response);
+    engine->complete_async(shared->ic, shared->sid, shared->epoch,
+                           shared->ticket_id, shared->generation, response);
   });
 }
 

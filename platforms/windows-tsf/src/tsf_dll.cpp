@@ -9,6 +9,10 @@
 #include <cstdlib>
 #include <oleauto.h>
 
+#ifndef IME_MBT_WORKER_CMD_DEFAULT
+#define IME_MBT_WORKER_CMD_DEFAULT ""
+#endif
+
 HINSTANCE g_hInst = nullptr;
 LONG g_objectCount = 0;
 
@@ -211,6 +215,19 @@ PendingSegmentStyle ParseSegmentStyle(const std::string &style) {
   if (style == "selection") return PendingSegmentStyle::Selection;
   if (style == "incorrect") return PendingSegmentStyle::Incorrect;
   return PendingSegmentStyle::Default;
+}
+
+// Prefer the runtime environment override, then the worker_cmd forwarded from
+// ime.toml by `ime install` as a compile definition.
+void ConfigureWorkerCommand() {
+  const char *env_cmd = std::getenv("IME_MBT_WORKER_CMD");
+  if (env_cmd && *env_cmd) {
+    ime_mbt_host_set_worker_command(env_cmd);
+    return;
+  }
+  if (IME_MBT_WORKER_CMD_DEFAULT[0] != '\0') {
+    ime_mbt_host_set_worker_command(IME_MBT_WORKER_CMD_DEFAULT);
+  }
 }
 
 // Optional engine selection from IME_MBT_ENGINE (mime|romaji|skk|ai).
@@ -434,6 +451,7 @@ class ClassFactory : public IClassFactory {
 CImeTextService::CImeTextService() : state_dir_(ComputeStateDir()) {
   InterlockedIncrement(&g_objectCount);
   ime_mbt_host_init();
+  ConfigureWorkerCommand();
   engine_id_ = CreateEngineFromEnv();
   session_id_ = engine_id_ > 0 ? ime_mbt_session_new(engine_id_) : 0;
   if (session_id_ > 0 && !state_dir_.empty()) {
@@ -453,7 +471,10 @@ CImeTextService::~CImeTextService() {
   if (session_id_ > 0) ime_mbt_session_free(session_id_);
   if (engine_id_ > 0) ime_mbt_engine_free(engine_id_);
   if (hwnd_) DestroyWindow(hwnd_);
-  InterlockedDecrement(&g_objectCount);
+  if (InterlockedDecrement(&g_objectCount) == 0) {
+    // Off the loader lock: release any warm worker once the last service is gone.
+    ime_mbt_host_shutdown_worker();
+  }
 }
 
 STDMETHODIMP CImeTextService::QueryInterface(REFIID riid, void **ppv) {
@@ -836,16 +857,14 @@ void CImeTextService::DispatchAsyncRequests(const std::string &patch) {
 // ---- DLL exports -------------------------------------------------------
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE hinst, DWORD reason, LPVOID reserved) {
+  (void)reserved;
   if (reason == DLL_PROCESS_ATTACH) {
     g_hInst = hinst;
     DisableThreadLibraryCalls(hinst);
-  } else if (reason == DLL_PROCESS_DETACH && reserved == nullptr) {
-    // Explicit FreeLibrary unload: stop the warm stdio worker subprocess
-    // (idempotent, configured command is kept). During process termination
-    // (reserved != nullptr) skip waiting inside the loader lock; the OS reaps
-    // the child process.
-    ime_mbt_host_shutdown_worker();
   }
+  // Do not wait for the worker subprocess inside DllMain (loader lock). The
+  // last CImeTextService destructor shuts it down; on process exit the OS
+  // closes the pipes and reaps the child.
   return TRUE;
 }
 

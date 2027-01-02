@@ -186,9 +186,14 @@ The host offers two asynchronous inference routes, both driven by
    `(tag, payload)` and returns a `malloc`'ed result string.
 2. **Warm stdio JSONL subprocess** — set `worker_cmd` in `ime.toml` (or the
    `IME_MBT_WORKER_CMD` environment variable) to a long-lived worker such as
-   `python3 scripts/zenz_worker_example.py --model /path/to/zenz-v3.5-xsmall.gguf`.
+   `python3 /path/to/project/scripts/zenz_worker_example.py --model /path/to/zenz-v3.5-xsmall.gguf`.
+   Use absolute paths: native hosts may be launched with a different working
+   directory than the project.
    The worker is started once, keeps model weights warm, and exchanges one JSON
    line per query: `{"tag":"...","payload":"..."}` → `{"result":"..."}`.
+   A reply wait is bounded by `IME_MBT_WORKER_TIMEOUT_MS` (default 60000 ms);
+   a timeout or a structured `{"error": ...}` reply is treated as a failed
+   query and is never inserted as a conversion candidate.
 
 `scripts/zenz_worker_example.py --mock` returns deterministic candidates for
 tests and CI. Without `--mock`, it loads `llama-cpp-python` and the HuggingFace
@@ -309,8 +314,10 @@ IBus. Surrounding text is synchronized before conversion so async Zenzai
 requests can use the left context. `storage_writes` from each patch are saved
 automatically to the per-user state directory, and `history` is auto-loaded on
 session creation. Set `worker_cmd` in `ime.toml` to enable the warm local LLM
-worker; leave it empty when no worker is available. macOS also reads
-`IMEWorkerCommand` from `Info.plist` (generated from `worker_cmd`).
+worker; leave it empty when no worker is available. `ime install` forwards
+`worker_cmd` to Fcitx5/TSF CMake builds as `IME_MBT_WORKER_CMD_DEFAULT` and to
+macOS `Info.plist` as `IMEWorkerCommand`; `IME_MBT_WORKER_CMD` overrides it at
+runtime. Manual CMake builds can pass `-DIME_MBT_WORKER_CMD=...`.
 
 ### Build & verify native pieces
 
@@ -392,7 +399,7 @@ scripts/zenz_worker_example.py  (MIME template) local LLM worker example
 Set `worker_cmd` in `ime.toml` for real local LLM conversion:
 
 ```toml
-worker_cmd = "python3 scripts/zenz_worker_example.py --model /path/to/zenz-v3.5-xsmall.gguf"
+worker_cmd = "python3 /absolute/path/to/project/scripts/zenz_worker_example.py --model /path/to/zenz-v3.5-xsmall.gguf"
 ```
 
 Use `python3 scripts/zenz_worker_example.py --mock` for a deterministic worker

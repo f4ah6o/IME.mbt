@@ -275,6 +275,8 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         shell_quote(project) +
         " -DIME_MBT_ID=" +
         shell_quote(manifest.id) +
+        " -DIME_MBT_WORKER_CMD=" +
+        shell_quote(manifest.worker_cmd) +
         " && cmake --build " +
         shell_quote(build_dir)
       if run_command(cmd) != 0 {
@@ -400,6 +402,8 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         shell_quote(root) +
         " -DIME_MBT_PROJECT=" +
         shell_quote(project) +
+        " -DIME_MBT_WORKER_CMD=" +
+        shell_quote(manifest.worker_cmd) +
         " && cmake --build " +
         shell_quote(build_dir) +
         " --config Release"

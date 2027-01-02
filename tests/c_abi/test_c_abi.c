@@ -1037,6 +1037,13 @@ static void test_async_subprocess_worker(void) {
   CHECK(r != NULL && strncmp(r, "plain:q:v|pid=", 14) == 0, "plain-line worker reply accepted");
   if (r) ime_mbt_host_free_cstr(r);
 
+  /* A structured worker error reply is a failed query, not a candidate. */
+  snprintf(cmd, sizeof(cmd), "%s error", quoted);
+  CHECK(ime_mbt_host_set_worker_command(cmd) == 1, "switch worker command to error mode");
+  r = ime_mbt_host_run_async_query("q", "v");
+  CHECK(r == NULL, "worker error reply is not exposed as a candidate result");
+  if (r) ime_mbt_host_free_cstr(r);
+
   /* Handler is preferred over the worker; a NULL handler result falls back. */
   snprintf(cmd, sizeof(cmd), "%s", quoted);
   CHECK(ime_mbt_host_set_worker_command(cmd) == 1, "switch worker command back to JSON mode");
@@ -1062,6 +1069,15 @@ static void test_async_subprocess_worker(void) {
   r = ime_mbt_host_run_async_query("q", "v");
   CHECK(r == NULL, "dead worker query returns NULL");
   if (r) ime_mbt_host_free_cstr(r);
+
+  /* A stalled worker must not block the host forever. */
+  snprintf(cmd, sizeof(cmd), "%s hang", quoted);
+  CHECK(test_set_env("IME_MBT_WORKER_TIMEOUT_MS", "200"), "set worker timeout env");
+  CHECK(ime_mbt_host_set_worker_command(cmd) == 1, "switch worker command to hang mode");
+  r = ime_mbt_host_run_async_query("q", "v");
+  CHECK(r == NULL, "stalled worker times out and returns NULL");
+  if (r) ime_mbt_host_free_cstr(r);
+  CHECK(test_set_env("IME_MBT_WORKER_TIMEOUT_MS", ""), "clear worker timeout env");
 
   /* Recovery: next query with a good command starts a fresh process. */
   snprintf(cmd, sizeof(cmd), "%s", quoted);

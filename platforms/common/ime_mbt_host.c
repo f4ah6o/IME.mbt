@@ -35,6 +35,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <sys/stat.h>
@@ -1513,6 +1514,17 @@ typedef struct {
 
 static ime_mbt_worker_proc_t g_ime_mbt_worker;
 
+/* Bound every worker reply wait so a stalled inference process cannot block
+ * host shutdown forever. Override with IME_MBT_WORKER_TIMEOUT_MS (50..600000). */
+static int ime_mbt_worker_timeout_ms(void) {
+  const char *value = getenv("IME_MBT_WORKER_TIMEOUT_MS");
+  if (value && *value) {
+    long parsed = strtol(value, NULL, 10);
+    if (parsed >= 50 && parsed <= 600000) return (int)parsed;
+  }
+  return 60000;
+}
+
 static int ime_mbt_worker_start_locked(const char *cmd) {
   if (!cmd || !*cmd) return 0;
   char *cmd_copy = (char *)malloc(strlen(cmd) + 1);
@@ -1784,10 +1796,19 @@ static int ime_mbt_worker_write_all_locked(const char *buf, size_t len) {
 #endif
 }
 
+/* Returns 1 when data was read, 0 on EOF/error, -1 on timeout. */
 static int ime_mbt_worker_fill_locked(void) {
 #ifdef _WIN32
   HANDLE h = g_ime_mbt_worker.stdout_read;
   if (h == NULL || h == INVALID_HANDLE_VALUE) return 0;
+  ULONGLONG deadline = GetTickCount64() + (ULONGLONG)ime_mbt_worker_timeout_ms();
+  for (;;) {
+    DWORD available = 0;
+    if (!PeekNamedPipe(h, NULL, 0, NULL, &available, NULL)) return 0;
+    if (available > 0) break;
+    if (GetTickCount64() >= deadline) return -1;
+    Sleep(10);
+  }
   DWORD n = 0;
   if (!ReadFile(h, g_ime_mbt_worker.rbuf, (DWORD)sizeof(g_ime_mbt_worker.rbuf), &n, NULL) ||
       n == 0) {
@@ -1799,6 +1820,24 @@ static int ime_mbt_worker_fill_locked(void) {
 #else
   int fd = g_ime_mbt_worker.stdout_fd;
   if (fd < 0) return 0;
+  struct timespec start;
+  if (clock_gettime(CLOCK_MONOTONIC, &start) != 0) return 0;
+  for (;;) {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) return 0;
+    long elapsed = (now.tv_sec - start.tv_sec) * 1000L +
+                   (now.tv_nsec - start.tv_nsec) / 1000000L;
+    long remaining = (long)ime_mbt_worker_timeout_ms() - elapsed;
+    if (remaining <= 0) return -1;
+    struct pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    int ready = poll(&pfd, 1, (int)remaining);
+    if (ready > 0) break;
+    if (ready == 0) return -1;
+    if (errno != EINTR) return 0;
+  }
   for (;;) {
     ssize_t n = read(fd, g_ime_mbt_worker.rbuf, sizeof(g_ime_mbt_worker.rbuf));
     if (n < 0 && errno == EINTR) continue;
@@ -1818,7 +1857,12 @@ static char *ime_mbt_worker_read_line_locked(void) {
   int any = 0;
   for (;;) {
     if (g_ime_mbt_worker.rpos >= g_ime_mbt_worker.rlen) {
-      if (!ime_mbt_worker_fill_locked()) break;
+      int filled = ime_mbt_worker_fill_locked();
+      if (filled < 0) {
+        free(buf);
+        return NULL;
+      }
+      if (filled == 0) break;
     }
     char ch = g_ime_mbt_worker.rbuf[g_ime_mbt_worker.rpos++];
     any = 1;
@@ -1895,8 +1939,10 @@ static int ime_mbt_json_escape_into(ime_mbt_sbuf_t *b, const char *text) {
 }
 
 /* Interpret one worker reply line: a JSON object with a "result" string is
- * unwrapped (and unescaped); anything else is treated as a plain result line.
- * Always returns a heap string (or NULL on allocation failure). */
+ * unwrapped (and unescaped); a valid JSON object without a string result
+ * (for example {"error":"..."}) is a failed reply and returns NULL. Lines
+ * that are not JSON objects are treated as plain result lines. Returns a
+ * heap string or NULL on allocation failure or worker-reported error. */
 static char *ime_mbt_parse_worker_reply(const char *line) {
   ime_mbt_json_t j;
   j.p = line;
@@ -1964,7 +2010,11 @@ static char *ime_mbt_parse_worker_reply(const char *line) {
     }
     ime_mbt_json_ws(&j);
     if (j.p != j.end) ok = 0;
-    if (ok && found && result != NULL) return result;
+    if (ok) {
+      if (found && result != NULL) return result;
+      free(result);
+      return NULL;
+    }
     free(result);
     j = save;
   }
