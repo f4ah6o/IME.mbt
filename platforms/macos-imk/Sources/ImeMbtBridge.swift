@@ -1,5 +1,13 @@
 import Cocoa
 
+/// One async request decoded from TurnPatch JSON.
+struct ImeAsyncRequest {
+  var ticketId: UInt64 = 0
+  var generation: UInt64 = 0
+  var tag = ""
+  var payload = ""
+}
+
 /// One TurnPatch decoded from the shared C ABI JSON output.
 struct ImePatch {
   var consumed = false
@@ -9,6 +17,9 @@ struct ImePatch {
   var candidates: [String] = []
   var selected = 0
   var candidatesVisible = false
+  var deleteBeforeUtf16 = 0
+  var deleteAfterUtf16 = 0
+  var asyncRequests: [ImeAsyncRequest] = []
 }
 
 /// Owns one ime.mbt engine/session pair for an input controller.
@@ -52,6 +63,13 @@ final class ImeMbtSession {
     ime_mbt_session_set_cursor_rect(sessionId, Int32(x), Int32(y), Int32(width), Int32(height))
   }
 
+  /// Deliver an async worker result for the given ticket/generation.
+  func deliverAsync(ticketId: UInt64, generation: UInt64, payload: String) {
+    _ = payload.withCString { ptr in
+      ime_mbt_host_deliver_async(sessionId, ticketId, generation, ptr)
+    }
+  }
+
   /// Forward a macOS virtual key code. Returns (consumed, patch).
   func processKey(keycode: UInt16, modifiers: UInt32) -> (Bool, ImePatch) {
     let consumed = ime_mbt_session_process_key(
@@ -76,11 +94,31 @@ final class ImeMbtSession {
       patch.preeditText = preedit["plain_text"] as? String
     }
     patch.preeditCursorUtf8 = (obj["preedit_cursor_utf8"] as? Int) ?? 0
+    patch.deleteBeforeUtf16 = (obj["delete_before_utf16"] as? Int) ?? 0
+    patch.deleteAfterUtf16 = (obj["delete_after_utf16"] as? Int) ?? 0
     if let candidates = obj["candidates"] as? [String: Any] {
       patch.candidatesVisible = (candidates["visible"] as? Bool) ?? false
       patch.selected = (candidates["selected"] as? Int) ?? 0
       if let items = candidates["items"] as? [[String: Any]] {
         patch.candidates = items.compactMap { $0["text"] as? String }
+      }
+    }
+    if let asyncList = obj["async_requests"] as? [[String: Any]] {
+      patch.asyncRequests = asyncList.map { item in
+        var request = ImeAsyncRequest()
+        if let idString = item["id"] as? String {
+          request.ticketId = UInt64(idString) ?? 0
+        } else if let idNumber = item["id"] as? NSNumber {
+          request.ticketId = idNumber.uint64Value
+        }
+        if let genString = item["generation"] as? String {
+          request.generation = UInt64(genString) ?? 0
+        } else if let genNumber = item["generation"] as? NSNumber {
+          request.generation = genNumber.uint64Value
+        }
+        request.tag = (item["request_tag"] as? String) ?? (item["tag"] as? String) ?? ""
+        request.payload = (item["payload"] as? String) ?? ""
+        return request
       }
     }
     return patch

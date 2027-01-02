@@ -43,6 +43,8 @@ struct PendingEdit {
   bool has_preedit = false;
   std::wstring preedit;
   int preedit_cursor = 0;
+  int delete_before_utf16 = 0;
+  int delete_after_utf16 = 0;
   bool set_rect = false;
   RECT rect = {0, 0, 0, 0};
 };
@@ -102,11 +104,14 @@ class CImeTextService : public ITfTextInputProcessorEx,
   // Helpers used by the edit session
   HRESULT ApplyEdit(ITfContext *context, const PendingEdit &edit, TfEditCookie ec);
   void OnEditFinished();
-  void QueueAsyncResult(uint64_t ticket_id, uint64_t generation, const std::string &payload);
+  void QueueAsyncResult(uint64_t ticket_id, uint64_t generation, const std::string &tag,
+                        const std::string &payload);
   void HandleAsyncDelivery(uint64_t ticket_id, uint64_t generation, const std::string &payload);
+  static std::string GenerateAsyncPayload(const std::string &tag, const std::string &payload);
 
  private:
   void ApplyPatch(ITfContext *context);
+  void DispatchAsyncRequests(const std::string &patch);
   UINT ModifiersFor(WPARAM wParam);
 
   std::atomic<LONG> ref_count_{1};

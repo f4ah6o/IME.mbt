@@ -1,6 +1,7 @@
 #include "tsf_dll.h"
 
 #include <cstring>
+#include <thread>
 
 namespace {
 
@@ -93,6 +94,25 @@ HRESULT CImeTextService::ApplyEdit(ITfContext *context, const PendingEdit &edit,
       caret->Release();
     }
   };
+
+  // Delete surrounding text (UTF-16 units relative to the caret) before
+  // inserting the commit or a new preedit. During an active composition the
+  // selection lives inside the marked range, so surrounding deletion is only
+  // applied when idle.
+  if (composition_ == nullptr && (edit.delete_before_utf16 > 0 || edit.delete_after_utf16 > 0)) {
+    ITfRange *del = nullptr;
+    if (SUCCEEDED(selection.range->Clone(&del)) && del) {
+      LONG shifted = 0;
+      if (edit.delete_before_utf16 > 0) {
+        del->ShiftStart(ec, -static_cast<LONG>(edit.delete_before_utf16), &shifted, nullptr);
+      }
+      if (edit.delete_after_utf16 > 0) {
+        del->ShiftEnd(ec, static_cast<LONG>(edit.delete_after_utf16), nullptr, nullptr);
+      }
+      del->SetText(ec, 0, L"", 0);
+      del->Release();
+    }
+  }
 
   if (edit.has_commit && !edit.commit.empty()) {
     if (composition_) {
@@ -207,14 +227,27 @@ void CImeTextService::OnEditFinished() {
   }
 }
 
+std::string CImeTextService::GenerateAsyncPayload(const std::string &tag, const std::string &payload) {
+  // Host extension point: replace with a real LLM / dictionary worker call.
+  // Returning an empty payload keeps the engine's synchronous candidates.
+  (void)tag;
+  (void)payload;
+  return std::string();
+}
+
 void CImeTextService::QueueAsyncResult(uint64_t ticket_id, uint64_t generation,
-                                       const std::string &payload) {
-  // The async worker thread must never touch TSF directly. Post to the hidden
-  // message window (WM_APP + 1) owned by the STA UI thread and deliver there.
-  auto *data = new AsyncDelivery{ticket_id, generation, payload};
-  if (!PostMessageW(hwnd_, WM_APP + 1, reinterpret_cast<WPARAM>(this), reinterpret_cast<LPARAM>(data))) {
-    delete data;
-  }
+                                       const std::string &tag, const std::string &payload) {
+  // Run the host worker off the STA UI thread, then post the result to the
+  // hidden message window (WM_APP + 1) for delivery on the UI thread.
+  AddRef();
+  std::thread([this, ticket_id, generation, tag, payload]() {
+    std::string result = GenerateAsyncPayload(tag, payload);
+    auto *data = new AsyncDelivery{ticket_id, generation, result};
+    if (!PostMessageW(hwnd_, WM_APP + 1, reinterpret_cast<WPARAM>(this), reinterpret_cast<LPARAM>(data))) {
+      delete data;
+    }
+    Release();
+  }).detach();
 }
 
 void CImeTextService::HandleAsyncDelivery(uint64_t ticket_id, uint64_t generation,
