@@ -41,14 +41,14 @@ jobs:
             echo "Pure core boundary violated: native source found in src/" >&2
             exit 1
           fi
-          PURE_DIRS="src/encoding src/protocol src/client src/headless src/gpui src/examples"
+          PURE_DIRS="src/encoding src/protocol src/client src/headless src/gpui src/ja src/examples"
           for d in $PURE_DIRS; do
             if find "$d" -type f \( -name '*.c' -o -name '*.h' -o -name '*.cpp' -o -name '*.m' -o -name '*.mm' \) | grep -q .; then
               echo "Pure core boundary violated: native source found in $d" >&2
               exit 1
             fi
           done
-          if grep -rn "native-stub\|gpui\.mbt\|gpui-mbt" moon.mod src/moon.pkg src/encoding src/protocol src/client src/headless src/gpui src/examples; then
+          if grep -rn "native-stub\|gpui\.mbt\|gpui-mbt" moon.mod src/moon.pkg src/encoding src/protocol src/client src/headless src/gpui src/ja src/examples; then
             echo "Pure core boundary violated: forbidden dependency or stub reference" >&2
             exit 1
           fi
@@ -130,6 +130,11 @@ jobs:
           IME_MBT_HOME="$PWD" "$IME" test --project /tmp/test-my-ime
           IME_MBT_HOME="$PWD" "$IME" package --project /tmp/test-my-ime --target linux --out /tmp/test-my-ime/dist
           IME_MBT_HOME="$PWD" "$IME" install --project /tmp/test-my-ime --target fcitx5 --dry-run
+          rm -rf /tmp/test-mime
+          "$IME" new /tmp/test-mime --name "MIME IME" --template mime
+          make -C /tmp/test-mime test
+          IME_MBT_HOME="$PWD" "$IME" package --project /tmp/test-mime --target linux --out /tmp/test-mime/dist
+          IME_MBT_HOME="$PWD" "$IME" install --project /tmp/test-mime --target fcitx5 --dry-run
 
   macos-imk:
     name: macOS IMK app bundle
