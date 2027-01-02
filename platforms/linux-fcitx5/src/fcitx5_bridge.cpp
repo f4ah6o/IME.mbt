@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "ime_mbt.h"
+#include "ime_mbt_worker_cmd.h"
 
 #ifndef IME_MBT_ADDON_ID
 #define IME_MBT_ADDON_ID "ime-mbt"

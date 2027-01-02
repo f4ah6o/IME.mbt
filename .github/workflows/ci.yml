@@ -104,6 +104,15 @@ jobs:
             tests/c_abi/test_c_abi.c platforms/common/ime_mbt_host.c "$ARCHIVE" \
             -lm -lpthread -ldl -o /tmp/test_c_abi_asan
           ASAN_OPTIONS=detect_leaks=0 /tmp/test_c_abi_asan
+      - name: Verify worker_cmd C-string escaping round-trip
+        run: |
+          set -euo pipefail
+          EXPECTED='C:\Program Files\Python312\python.exe "C:\My Project\worker.py"; echo $HOME'
+          cmake -S tests/cmake_worker_cmd -B build/cmake_worker_cmd -DIME_MBT_WORKER_CMD="$EXPECTED"
+          cmake --build build/cmake_worker_cmd
+          ACTUAL="$(./build/cmake_worker_cmd/worker_cmd_escape_test)"
+          test "$ACTUAL" = "$EXPECTED"
+          echo "worker_cmd header round-trip OK"
       - name: Build Fcitx5 addon and verify exported factory symbol (nm)
         run: |
           set -euo pipefail
@@ -112,6 +121,7 @@ jobs:
           cmake -S platforms/linux-fcitx5 -B build/fcitx5 \
             -DIME_MBT_ROOT="$PWD" \
             -DIME_MBT_ID=ime-mbt \
+            -DIME_MBT_WORKER_CMD='python3 worker.py --label "a b" C:\tools\x' \
             -DIME_MBT_FFI_LIB="${FFI_ARCHIVE}" \
             -DIME_MBT_FFI_C="${FFI_C}" \
             -DIME_MBT_MOON_HOME="$HOME/.moon"

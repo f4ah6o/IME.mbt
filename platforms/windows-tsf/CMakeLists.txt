@@ -155,8 +155,17 @@ target_include_directories(ime_mbt_tsf PRIVATE
   "${MOON_HOME}/include")
 target_compile_definitions(ime_mbt_tsf PRIVATE
   UNICODE _UNICODE NOMINMAX
-  IME_MBT_STATE_ID="${IME_MBT_ID}"
-  IME_MBT_WORKER_CMD_DEFAULT="${IME_MBT_WORKER_CMD}")
+  IME_MBT_STATE_ID="${IME_MBT_ID}")
+
+# Embed worker_cmd through a generated header rather than a raw compile
+# definition so backslashes, quotes and semicolons survive the C string literal.
+set(IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD}")
+string(REPLACE "\\" "\\\\" IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD_C}")
+string(REPLACE "\"" "\\\"" IME_MBT_WORKER_CMD_C "${IME_MBT_WORKER_CMD_C}")
+configure_file(
+  "${IME_MBT_ROOT}/platforms/common/ime_mbt_worker_cmd.h.in"
+  "${CMAKE_CURRENT_BINARY_DIR}/ime_mbt_worker_cmd.h"
+  @ONLY)
 target_link_libraries(ime_mbt_tsf PRIVATE
   "${FFI_ARCHIVE}"
   advapi32 ole32 oleaut32 user32 shell32 uuid ws2_32 bcrypt)

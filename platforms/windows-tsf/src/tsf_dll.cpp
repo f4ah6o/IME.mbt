@@ -1,6 +1,7 @@
 #include <initguid.h>
 #include <msctf.h>
 #include "tsf_dll.h"
+#include "ime_mbt_worker_cmd.h"
 
 #include <cstdio>
 #include <cstring>

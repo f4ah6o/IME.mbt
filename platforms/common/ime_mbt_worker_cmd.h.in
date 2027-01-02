@@ -1,0 +1,4 @@
+/* Generated from ime.toml worker_cmd by CMake. Do not edit. */
+#ifndef IME_MBT_WORKER_CMD_DEFAULT
+#define IME_MBT_WORKER_CMD_DEFAULT "@IME_MBT_WORKER_CMD_C@"
+#endif
