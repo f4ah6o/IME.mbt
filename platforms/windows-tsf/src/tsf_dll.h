@@ -10,12 +10,27 @@
 
 #include "ime_mbt.h"
 
-// {7A5B1C2D-3E4F-4A5B-8C6D-7E8F90123456}
-static const CLSID CLSID_ImeMbtTextService = {
-    0x7a5b1c2d, 0x3e4f, 0x4a5b, {0x8c, 0x6d, 0x7e, 0x8f, 0x90, 0x12, 0x34, 0x56}};
-// {8B6C2D3E-4F50-4B6C-9D7E-8F90A1234567}
-static const GUID GUID_ImeMbtProfile = {
-    0x8b6c2d3e, 0x4f50, 0x4b6c, {0x9d, 0x7e, 0x8f, 0x90, 0xa1, 0x23, 0x45, 0x67}};
+#if defined(__has_include)
+#  if __has_include("ime_mbt_generated_ids.h")
+#    include "ime_mbt_generated_ids.h"
+#  endif
+#endif
+
+// Defaults match platforms/windows-tsf/CMakeLists.txt when no ime.toml is
+// available. With a project manifest, CMake generates ime_mbt_generated_ids.h
+// from its tsf_clsid / tsf_profile_guid values so multiple ime.mbt IMEs can
+// coexist on one Windows machine.
+#ifndef IME_MBT_CLSID_INIT
+#define IME_MBT_CLSID_INIT {0x7a5b1c2d, 0x3e4f, 0x4a5b, {0x8c, 0x6d, 0x7e, 0x8f, 0x90, 0x12, 0x34, 0x56}}
+#endif
+#ifndef IME_MBT_PROFILE_GUID_INIT
+#define IME_MBT_PROFILE_GUID_INIT {0x8b6c2d3e, 0x4f50, 0x4b6c, {0x9d, 0x7e, 0x8f, 0x90, 0xa1, 0x23, 0x45, 0x67}}
+#endif
+
+// {7A5B1C2D-3E4F-4A5B-8C6D-7E8F90123456} by default.
+static const CLSID CLSID_ImeMbtTextService = IME_MBT_CLSID_INIT;
+// {8B6C2D3E-4F50-4B6C-9D7E-8F90A1234567} by default.
+static const GUID GUID_ImeMbtProfile = IME_MBT_PROFILE_GUID_INIT;
 
 extern HINSTANCE g_hInst;
 extern LONG g_objectCount;

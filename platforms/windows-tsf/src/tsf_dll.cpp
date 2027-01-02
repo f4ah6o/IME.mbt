@@ -244,8 +244,11 @@ STDMETHODIMP CImeTextService::OnTestKeyDown(ITfContext *, WPARAM wParam, LPARAM,
   // to VK_PROCESSKEY and breaks those keys in the application even though
   // OnKeyDown would forward them. Once composing, claim editing keys too.
   bool is_letter = (wParam >= 'A' && wParam <= 'Z');
-  bool is_mode_key = (wParam == VK_KANA || wParam == VK_CONVERT || wParam == VK_NONCONVERT ||
-                      wParam == VK_OEM_AUTO || wParam == VK_OEM_ENLW || wParam == 0x0F0 /* VK_DBE_ALPHANUMERIC */);
+  // JIS 106/109 mode keys: VK_KANA(0x15) and VK_DBE_HIRAGANA(0xF2) map to Kana;
+  // VK_KANJI(0x19) and VK_DBE_ALPHANUMERIC(0xF0) map to Eisu in key.mbt.
+  bool is_mode_key = (wParam == VK_KANA || wParam == 0x0F2 || wParam == 0x019 ||
+                      wParam == VK_CONVERT || wParam == VK_NONCONVERT ||
+                      wParam == VK_OEM_AUTO || wParam == VK_OEM_ENLW || wParam == 0x0F0);
   bool handled = false;
   if (is_letter || is_mode_key) {
     handled = true;
