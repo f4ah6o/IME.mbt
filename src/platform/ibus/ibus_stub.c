@@ -100,8 +100,8 @@ static dbus_message_iter_open_container_fn p_dbus_message_iter_open_container = 
 static dbus_message_iter_close_container_fn p_dbus_message_iter_close_container = 0;
 
 static void *conn = 0;
+static char engine_path_buf[512];
 static const char *engine_path = "/org/freedesktop/IBus/Engine/0";
-static void *pending_key_msg = 0;
 static int connected = 0;
 
 #define DBUS_HANDLED 0
@@ -125,6 +125,7 @@ typedef struct {
   uint32_t a, b, c, d;
   char *text;
   int32_t text_len;
+  void *reply_msg;
 } ibus_event_t;
 
 #define IBUS_EVENT_CAPACITY 128
@@ -138,6 +139,7 @@ static void ibus_push(int32_t kind, uint32_t a, uint32_t b, uint32_t c, uint32_t
   ibus_event_t *ev = &ibus_queue[ibus_tail];
   ev->kind = kind; ev->a = a; ev->b = b; ev->c = c; ev->d = d;
   ev->text = 0; ev->text_len = 0;
+  ev->reply_msg = 0;
   if (text && text_len > 0) {
     ev->text = (char *)malloc((size_t)text_len + 1);
     if (ev->text) { memcpy(ev->text, text, (size_t)text_len); ev->text[text_len] = 0; ev->text_len = text_len; }
@@ -217,15 +219,13 @@ static int ibus_filter(void *connection, void *msg, void *data) {
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); keycode = v; }
       if (p_dbus_message_iter_next(&it)) { p_dbus_message_iter_get_basic(&it, &v); state = v; }
     }
-    if (pending_key_msg) {
-      ibus_send_bool_reply(pending_key_msg, 0);
-      p_dbus_message_unref(pending_key_msg);
-      pending_key_msg = 0;
-    }
-    /* Keep a reference: the filter returns before the reply is sent from
-     * ibus_ime_reply_key(). */
-    pending_key_msg = p_dbus_message_ref(msg);
     ibus_push(1, keyval, keycode, state, 0, 0, 0);
+    // Each queued key event owns a reference to its own D-Bus call message so
+    // concurrent ProcessKeyEvent calls receive the matching reply.
+    {
+      int32_t last = (ibus_tail - 1 + IBUS_EVENT_CAPACITY) % IBUS_EVENT_CAPACITY;
+      ibus_queue[last].reply_msg = p_dbus_message_ref(msg);
+    }
     return DBUS_HANDLED;
   }
   if (strcmp(member, "FocusIn") == 0) { ibus_push(2, 0, 0, 0, 0, 0, 0); ibus_send_reply(msg); return DBUS_HANDLED; }
@@ -335,7 +335,12 @@ int32_t ibus_ime_connect(const char *service_name, const char *path) {
     return 0;
   }
   p_dbus_connection_set_exit_on_disconnect(conn, 0);
-  if (path) engine_path = path;
+  if (path) {
+    // `path` is borrowed from MoonBit and may be released right after this
+    // call, so copy it into a stable buffer owned by the shim.
+    snprintf(engine_path_buf, sizeof(engine_path_buf), "%s", path);
+    engine_path = engine_path_buf;
+  }
   p_dbus_bus_request_name(conn, service_name, 0, &err);
   p_dbus_connection_add_filter(conn, ibus_filter, 0, 0);
   connected = 1;
@@ -353,6 +358,11 @@ int32_t ibus_ime_next_event(void) {
 
 void ibus_ime_event_pop(void) {
   if (ibus_count == 0) return;
+  if (ibus_queue[ibus_head].reply_msg) {
+    ibus_send_bool_reply(ibus_queue[ibus_head].reply_msg, 0);
+    p_dbus_message_unref(ibus_queue[ibus_head].reply_msg);
+    ibus_queue[ibus_head].reply_msg = 0;
+  }
   if (ibus_queue[ibus_head].text) free(ibus_queue[ibus_head].text);
   ibus_queue[ibus_head].text = 0;
   ibus_head = (ibus_head + 1) % IBUS_EVENT_CAPACITY;
@@ -379,10 +389,10 @@ int32_t ibus_ime_event_text_byte(int32_t index) {
 }
 
 void ibus_ime_reply_key(int32_t consumed) {
-  if (pending_key_msg) {
-    ibus_send_bool_reply(pending_key_msg, consumed);
-    p_dbus_message_unref(pending_key_msg);
-    pending_key_msg = 0;
+  if (ibus_count > 0 && ibus_queue[ibus_head].kind == 1 && ibus_queue[ibus_head].reply_msg) {
+    ibus_send_bool_reply(ibus_queue[ibus_head].reply_msg, consumed);
+    p_dbus_message_unref(ibus_queue[ibus_head].reply_msg);
+    ibus_queue[ibus_head].reply_msg = 0;
   }
   if (conn && p_dbus_connection_flush) p_dbus_connection_flush(conn);
 }
@@ -543,7 +553,18 @@ void ibus_ime_hide_candidates(void) {
 }
 
 void ibus_ime_disconnect(void) {
-  if (pending_key_msg) { p_dbus_message_unref(pending_key_msg); pending_key_msg = 0; }
+  for (int32_t i = 0; i < ibus_count; i++) {
+    int32_t idx = (ibus_head + i) % IBUS_EVENT_CAPACITY;
+    if (ibus_queue[idx].reply_msg) {
+      p_dbus_message_unref(ibus_queue[idx].reply_msg);
+      ibus_queue[idx].reply_msg = 0;
+    }
+    if (ibus_queue[idx].text) {
+      free(ibus_queue[idx].text);
+      ibus_queue[idx].text = 0;
+    }
+  }
+  ibus_head = ibus_tail = ibus_count = 0;
   lookup_clear();
   conn = 0;
   connected = 0;

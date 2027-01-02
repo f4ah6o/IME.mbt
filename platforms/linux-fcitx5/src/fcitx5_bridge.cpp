@@ -381,6 +381,12 @@ class ImeMbtEngine final : public fcitx::InputMethodEngineV2 {
             // while its select() callback is still on the stack.
             if (instance_for_click != nullptr) {
               instance_for_click->eventDispatcher().schedule([this, ic_for_click, sid_for_click, index]() {
+                // The input context may have been destroyed (and its slot
+                // reused) between scheduling and dispatch.
+                auto current = sessions_.find(ic_for_click);
+                if (current == sessions_.end() || current->second != sid_for_click) {
+                  return;
+                }
                 ime_mbt_session_select_candidate(sid_for_click, index);
                 apply_patch(ic_for_click);
               });

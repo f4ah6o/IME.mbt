@@ -78,9 +78,11 @@ fn generated_input_method(class_name : String) -> String {
     "pub impl @ime.InputMethod for " +
     class_name +
     " with fn on_candidate_select(self, index, cx) {",
-    "  if index == 0 && self.text != \"\" {",
-    "    cx.commit(self.text)",
-    "    self.text = \"\"",
+    "  if self.text != \"\" {",
+    "    if index == 1 {",
+    "      self.text = self.text + \"!\"",
+    "    }",
+    "    cx.set_preedit(self.text)",
     "  }",
     "}",
   ].join("\n")

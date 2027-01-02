@@ -170,6 +170,7 @@ static void ti_delete(void *data, struct wl_proxy *proxy, uint32_t before, uint3
 }
 static void ti_done(void *data, struct wl_proxy *proxy, uint32_t serial) {
   (void)data; (void)proxy; (void)serial;
+  ti_push(6, serial, 0, 0, 0, 0);
 }
 
 static void (*ti_listener_impl[])(void) = {

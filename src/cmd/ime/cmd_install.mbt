@@ -122,6 +122,9 @@ fn windows_install_ps1(manifest : Manifest) -> String {
 
 ///|
 fn linux_install_script(manifest : Manifest) -> String {
+  let so_name = "libime_mbt_" +
+    manifest.id.replace_all(old="-", new="_") +
+    ".so"
   [
     "#!/bin/sh",
     "set -eu",
@@ -131,7 +134,7 @@ fn linux_install_script(manifest : Manifest) -> String {
     "IBUS_DIR=\"${XDG_DATA_HOME:-$HOME/.local/share}/ibus/component\"",
     "mkdir -p \"$LIBDIR\" \"$SO_DIR\" \"$IBUS_DIR\"",
     "cp \"$HERE/share/fcitx5/\{manifest.id}.conf\" \"$LIBDIR/\"",
-    "if [ -f \"$HERE/lib/libime_mbt_\{manifest.id}.so\" ]; then cp \"$HERE/lib/libime_mbt_\{manifest.id}.so\" \"$SO_DIR/\"; fi",
+    "if [ -f \"$HERE/lib/\{so_name}\" ]; then cp \"$HERE/lib/\{so_name}\" \"$SO_DIR/\"; fi",
     "cp \"$HERE/share/ibus/component/\{manifest.id}.xml\" \"$IBUS_DIR/\"",
     "echo 'Installed \{manifest.name}. Restart Fcitx5/IBus and add it in the input method settings.'",
     "",
@@ -171,6 +174,9 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
   }
   let home = home_dir()
   let root = framework_root()
+  let so_lib_name = "libime_mbt_" +
+    manifest.id.replace_all(old="-", new="_") +
+    ".so"
   println(
     "ime install — \{manifest.name} (target=\{target}, dry-run=\{dry_run})",
   )
@@ -186,7 +192,7 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
           "  plan: install addon to \{home}/.local/share/fcitx5/addon/\{manifest.id}.conf",
         )
         println(
-          "  plan: install library to \{home}/.local/lib/fcitx5/libime_mbt_\{manifest.id}.so",
+          "  plan: install library to \{home}/.local/lib/fcitx5/\{so_lib_name}",
         )
       }
       "ibus" => {
@@ -266,9 +272,7 @@ pub fn cmd_install(args : Array[String]) -> Int32 {
         println("error: cannot write \{conf_path}")
         return 1
       }
-      let so_name = "libime_mbt_" +
-        manifest.id.replace_all(old="-", new="_") +
-        ".so"
+      let so_name = so_lib_name
       let so_src = path_join(build_dir, so_name)
       if file_exists(so_src) {
         ignore(copy_file(so_src, path_join(lib_dir, so_name)))

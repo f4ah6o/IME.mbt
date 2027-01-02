@@ -149,7 +149,10 @@ pub fn WaylandTextInput::poll_once(self : WaylandTextInput) -> Bool {
       self.field.on_enter()
       self.commit_state()
     }
-    2 => self.field.on_leave()
+    2 => {
+      self.field.on_leave()
+      self.clear_pending()
+    }
     3 => {
       let text = event_text()
       let cursor_begin = ti_event_u32(0)
