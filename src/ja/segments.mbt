@@ -379,18 +379,18 @@ fn ja_abs_int(value : Int32) -> Int32 {
 }
 
 ///|
-fn resize_once(self : ConversionState, grow : Bool) -> Bool {
-  let idx = self.active
-  if idx < 0 || idx >= self.bunsetsu.length() {
+fn resize_once(state : ConversionState, grow : Bool) -> Bool {
+  let idx = state.active
+  if idx < 0 || idx >= state.bunsetsu.length() {
     return false
   }
-  let seg = self.bunsetsu[idx]
+  let seg = state.bunsetsu[idx]
   let seg_chars = seg.reading.to_array()
   if grow {
-    if idx + 1 >= self.bunsetsu.length() {
+    if idx + 1 >= state.bunsetsu.length() {
       return false
     }
-    let next = self.bunsetsu[idx + 1]
+    let next = state.bunsetsu[idx + 1]
     if !ja_contains_hiragana(next.reading) {
       return false
     }
@@ -400,17 +400,17 @@ fn resize_once(self : ConversionState, grow : Bool) -> Bool {
     }
     let head = chars_to_string(next_chars, 0, 1)
     let rest = chars_to_string(next_chars, 1, next_chars.length() - 1)
-    let fresh = ja_make_bunsetsu(seg.reading + head, self.history)
+    let fresh = ja_make_bunsetsu(seg.reading + head, state.history)
     fresh.resized_by_user = true
-    self.bunsetsu[idx] = fresh
+    state.bunsetsu[idx] = fresh
     if rest == "" {
-      let _ = self.bunsetsu.remove(idx + 1)
+      let _ = state.bunsetsu.remove(idx + 1)
     } else {
-      let fresh_next = ja_make_bunsetsu(rest, self.history)
+      let fresh_next = ja_make_bunsetsu(rest, state.history)
       fresh_next.resized_by_user = next.resized_by_user
-      self.bunsetsu[idx + 1] = fresh_next
+      state.bunsetsu[idx + 1] = fresh_next
     }
-    self.full_reading = self.reading()
+    state.full_reading = state.reading()
     true
   } else {
     if seg_chars.length() <= 1 {
@@ -419,23 +419,23 @@ fn resize_once(self : ConversionState, grow : Bool) -> Bool {
     let keep = seg_chars.length() - 1
     let keep_text = chars_to_string(seg_chars, 0, keep)
     let tail = chars_to_string(seg_chars, keep, 1)
-    let fresh = ja_make_bunsetsu(keep_text, self.history)
+    let fresh = ja_make_bunsetsu(keep_text, state.history)
     fresh.resized_by_user = true
-    self.bunsetsu[idx] = fresh
-    if idx + 1 < self.bunsetsu.length() {
-      let next = self.bunsetsu[idx + 1]
+    state.bunsetsu[idx] = fresh
+    if idx + 1 < state.bunsetsu.length() {
+      let next = state.bunsetsu[idx + 1]
       if ja_contains_hiragana(next.reading) {
         let merged = tail + next.reading
-        let fresh_next = ja_make_bunsetsu(merged, self.history)
+        let fresh_next = ja_make_bunsetsu(merged, state.history)
         fresh_next.resized_by_user = next.resized_by_user
-        self.bunsetsu[idx + 1] = fresh_next
+        state.bunsetsu[idx + 1] = fresh_next
       } else {
-        self.bunsetsu.insert(idx + 1, ja_make_bunsetsu(tail, self.history))
+        state.bunsetsu.insert(idx + 1, ja_make_bunsetsu(tail, state.history))
       }
     } else {
-      self.bunsetsu.push(ja_make_bunsetsu(tail, self.history))
+      state.bunsetsu.push(ja_make_bunsetsu(tail, state.history))
     }
-    self.full_reading = self.reading()
+    state.full_reading = state.reading()
     true
   }
 }

@@ -302,23 +302,23 @@ fn convert_atoms_range(
 }
 
 ///|
-fn recompute_literal_word(self : EditableRomaji) -> Unit {
-  let mut start = self.cursor
+fn recompute_literal_word(ed : EditableRomaji) -> Unit {
+  let mut start = ed.cursor
   while start > 0 &&
-    self.atoms[start - 1].kind == Literal &&
-    is_ascii_letter(self.atoms[start - 1].ch) {
+    ed.atoms[start - 1].kind == Literal &&
+    is_ascii_letter(ed.atoms[start - 1].ch) {
     start = start - 1
   }
-  let mut all_literal = start < self.cursor
+  let mut all_literal = start < ed.cursor
   let mut k = start
-  while k < self.cursor {
-    if self.atoms[k].kind != Literal {
+  while k < ed.cursor {
+    if ed.atoms[k].kind != Literal {
       all_literal = false
     }
     k = k + 1
   }
-  self.literal_word = all_literal &&
-    is_ascii_upper_letter(self.atoms[start].ch)
+  ed.literal_word = all_literal &&
+    is_ascii_upper_letter(ed.atoms[start].ch)
 }
 
 ///|
