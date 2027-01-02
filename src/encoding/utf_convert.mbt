@@ -341,3 +341,113 @@ pub fn OffsetMap::utf8_to_utf16(self : OffsetMap, byte_idx : Int32) -> Int32 {
 pub fn OffsetMap::utf16_to_utf8(self : OffsetMap, unit_idx : Int32) -> Int32 {
   utf16_unit_to_utf8_byte(self.text, unit_idx)
 }
+
+///|
+/// Base64 alphabet value for a character, or -1 when not in the standard
+/// alphabet (`A-Z`, `a-z`, `0-9`, `+`, `/`).
+fn base64_value(c : Char) -> Int32 {
+  let cp = c.to_int()
+  if cp >= 65 && cp <= 90 {
+    cp - 65
+  } else if cp >= 97 && cp <= 122 {
+    cp - 97 + 26
+  } else if cp >= 48 && cp <= 57 {
+    cp - 48 + 52
+  } else if cp == 43 {
+    62
+  } else if cp == 47 {
+    63
+  } else {
+    -1
+  }
+}
+
+///|
+/// Encode arbitrary bytes with the standard Base64 alphabet (`+` and `/`) and
+/// `=` padding. Pure MoonBit, no dependencies beyond the core library.
+pub fn bytes_to_base64(data : Bytes) -> String {
+  let table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".to_array()
+  let out : Array[Char] = []
+  let n = data.length()
+  let mut i = 0
+  while i + 2 < n {
+    let b0 = data[i].to_int()
+    let b1 = data[i + 1].to_int()
+    let b2 = data[i + 2].to_int()
+    out.push(table[(b0 >> 2) & 0x3F])
+    out.push(table[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
+    out.push(table[((b1 & 0x0F) << 2) | ((b2 >> 6) & 0x03)])
+    out.push(table[b2 & 0x3F])
+    i = i + 3
+  }
+  let rem = n - i
+  if rem == 1 {
+    let b0 = data[i].to_int()
+    out.push(table[(b0 >> 2) & 0x3F])
+    out.push(table[(b0 & 0x03) << 4])
+    out.push('=')
+    out.push('=')
+  } else if rem == 2 {
+    let b0 = data[i].to_int()
+    let b1 = data[i + 1].to_int()
+    out.push(table[(b0 >> 2) & 0x3F])
+    out.push(table[((b0 & 0x03) << 4) | ((b1 >> 4) & 0x0F)])
+    out.push(table[(b1 & 0x0F) << 2])
+    out.push('=')
+  }
+  String::from_array(out)
+}
+
+///|
+/// Strictly decode Base64 produced by `bytes_to_base64`. Returns `None` for any
+/// non-alphabet character, a length that is not a multiple of four, padding in
+/// a non-final position, or non-zero unused trailing bits.
+pub fn base64_to_bytes(text : String) -> Bytes? {
+  let chars = text.to_array()
+  let n = chars.length()
+  if n % 4 != 0 {
+    return None
+  }
+  let out : Array[Byte] = []
+  let mut i = 0
+  while i < n {
+    let is_last = i + 4 == n
+    let c2 = chars[i + 2]
+    let c3 = chars[i + 3]
+    let v0 = base64_value(chars[i])
+    let v1 = base64_value(chars[i + 1])
+    if v0 < 0 || v1 < 0 {
+      return None
+    }
+    if c2 == '=' {
+      if !is_last || c3 != '=' {
+        return None
+      }
+      if (v1 & 0x0F) != 0 {
+        return None
+      }
+      out.push(((v0 << 2) | ((v1 >> 4) & 0x03)).to_byte())
+    } else if c3 == '=' {
+      if !is_last {
+        return None
+      }
+      let v2 = base64_value(c2)
+      if v2 < 0 || (v2 & 0x03) != 0 {
+        return None
+      }
+      out.push(((v0 << 2) | ((v1 >> 4) & 0x03)).to_byte())
+      out.push((((v1 & 0x0F) << 4) | ((v2 >> 2) & 0x0F)).to_byte())
+    } else {
+      let v2 = base64_value(c2)
+      let v3 = base64_value(c3)
+      if v2 < 0 || v3 < 0 {
+        return None
+      }
+      out.push(((v0 << 2) | ((v1 >> 4) & 0x03)).to_byte())
+      out.push((((v1 & 0x0F) << 4) | ((v2 >> 2) & 0x0F)).to_byte())
+      out.push((((v2 & 0x03) << 6) | v3).to_byte())
+    }
+    i = i + 4
+  }
+  Some(Bytes::from_array(out))
+}

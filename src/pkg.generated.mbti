@@ -120,6 +120,7 @@ pub fn Context::delete_surrounding(Self, Int32, Int32) -> Unit
 pub fn Context::generation(Self) -> UInt64
 pub fn Context::hide_candidates(Self) -> Unit
 pub fn Context::request_async(Self, String, String) -> AsyncTicket
+pub fn Context::save_state(Self, String, Bytes) -> Unit
 pub fn Context::select_candidate(Self, Int32) -> Unit
 pub fn Context::set_preedit(Self, String, cursor? : Int32) -> Unit
 pub fn Context::set_preedit_segments(Self, Array[PreeditSegment], cursor? : Int32) -> Unit
@@ -150,6 +151,7 @@ pub(all) struct EngineTurnOutput {
   mut preedit : Preedit?
   mut candidates : CandidateList?
   async_requests : Array[AsyncRequest]
+  mut storage_writes : Array[StorageWrite]
   mut next_async_id : UInt64
   mut generation : UInt64
 }
@@ -281,6 +283,7 @@ pub fn[M] Session::generation(Self[M]) -> UInt64
 pub fn[M : InputMethod] Session::handle_key(Self[M], KeyEvent) -> KeyAction
 pub fn[M] Session::is_activated(Self[M]) -> Bool
 pub fn[M] Session::last_output(Self[M]) -> EngineTurnOutput?
+pub fn[M : InputMethod] Session::load_state(Self[M], String, Bytes) -> Unit
 pub fn[M] Session::new(M) -> Self[M]
 pub fn[M : InputMethod] Session::on_surrounding_text(Self[M], SurroundingText) -> Unit
 pub fn[M] Session::pending_tickets(Self[M]) -> Array[AsyncTicket]
@@ -303,6 +306,12 @@ pub fn[M] SessionManager::create_session(Self[M], M) -> Int32
 pub fn[M] SessionManager::get(Self[M], Int32) -> Session[M]?
 pub fn[M] SessionManager::new() -> Self[M]
 pub fn[M] SessionManager::remove_session(Self[M], Int32) -> Bool
+
+#derive(Eq, @debug.Debug)
+pub(all) struct StorageWrite {
+  key : String
+  data : Bytes
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SurroundingText {
@@ -329,6 +338,7 @@ pub(open) trait InputMethod {
   fn on_surrounding_text(Self, SurroundingText, Context) -> Unit = _
   fn on_candidate_select(Self, Int32, Context) -> Unit = _
   fn on_async_result(Self, AsyncResult, Context) -> Unit = _
+  fn on_load_state(Self, String, Bytes, Context) -> Unit = _
 }
 
 pub(open) trait ToCandidate {

@@ -17,6 +17,7 @@ pub(all) struct TurnPatch {
   preedit_cursor_utf16 : Int32
   candidates : @ime.CandidateList?
   async_requests : Array[@ime.AsyncRequest]
+  storage_writes : Array[@ime.StorageWrite]
 }
 
 ///|
@@ -35,6 +36,7 @@ pub fn TurnPatch::empty() -> TurnPatch {
     preedit_cursor_utf16: 0,
     candidates: None,
     async_requests: [],
+    storage_writes: [],
   }
 }
 
@@ -58,6 +60,7 @@ pub fn TurnPatch::from_output(output : @ime.EngineTurnOutput) -> TurnPatch {
     preedit_cursor_utf16: cursor16,
     candidates: output.candidates,
     async_requests: output.async_requests.copy(),
+    storage_writes: output.storage_writes.copy(),
   }
 }
 
@@ -372,6 +375,49 @@ fn requests_from_json(json : @json.Json) -> Array[@ime.AsyncRequest] {
 }
 
 ///|
+/// Encode persisted state writes as `[{"key": "...", "data_b64": "..."}]`.
+fn storage_writes_to_json(
+  writes : Array[@ime.StorageWrite],
+) -> @json.Json {
+  let out : Array[@json.Json] = []
+  for write in writes {
+    out.push(
+      @json.Json::object({
+        "key": @json.Json::string(write.key),
+        "data_b64": @json.Json::string(@encoding.bytes_to_base64(write.data)),
+      }),
+    )
+  }
+  @json.Json::array(out)
+}
+
+///|
+/// Parse persisted state writes. Entries with a missing key, missing/invalid
+/// Base64 data are skipped; a missing or non-array field yields an empty list.
+fn storage_writes_from_json(json : @json.Json) -> Array[@ime.StorageWrite] {
+  let out : Array[@ime.StorageWrite] = []
+  match json {
+    @json.Json::Array(items) =>
+      for item in items {
+        match item {
+          @json.Json::Object(map) =>
+            match (string_field(map, "key"), string_field(map, "data_b64")) {
+              (Some(key), Some(b64)) =>
+                match @encoding.base64_to_bytes(b64) {
+                  Some(data) => out.push({ key, data })
+                  None => ()
+                }
+              _ => ()
+            }
+          _ => ()
+        }
+      }
+    _ => ()
+  }
+  out
+}
+
+///|
 pub fn TurnPatch::to_json(self : TurnPatch) -> @json.Json {
   let obj : Map[String, @json.Json] = Map([])
   obj.set("consumed", @json.Json::boolean(self.consumed))
@@ -414,6 +460,7 @@ pub fn TurnPatch::to_json(self : TurnPatch) -> @json.Json {
   )
   obj.set("candidates", candidates_to_json(self.candidates))
   obj.set("async_requests", requests_to_json(self.async_requests))
+  obj.set("storage_writes", storage_writes_to_json(self.storage_writes))
   @json.Json::object(obj)
 }
 
@@ -440,6 +487,10 @@ pub fn TurnPatch::from_json(json : @json.Json) -> TurnPatch? {
         Some(value) => requests_from_json(value)
         None => []
       }
+      let storage_writes = match map.get("storage_writes") {
+        Some(value) => storage_writes_from_json(value)
+        None => []
+      }
       let parsed : TurnPatch = {
         consumed,
         commit_text,
@@ -458,6 +509,7 @@ pub fn TurnPatch::from_json(json : @json.Json) -> TurnPatch? {
         ),
         candidates,
         async_requests,
+        storage_writes,
       }
       Some(parsed)
     }

@@ -9,6 +9,7 @@ pub(open) trait InputMethod {
   fn on_surrounding_text(Self, SurroundingText, Context) -> Unit = _
   fn on_candidate_select(Self, Int32, Context) -> Unit = _
   fn on_async_result(Self, AsyncResult, Context) -> Unit = _
+  fn on_load_state(Self, String, Bytes, Context) -> Unit = _
 }
 
 ///|
@@ -39,5 +40,12 @@ impl InputMethod with fn on_candidate_select(_self, _index, _cx) {
 
 ///|
 impl InputMethod with fn on_async_result(_self, _result, _cx) {
+  ()
+}
+
+///|
+/// Default: restoring persisted state is a no-op unless the engine stores
+/// data with `Context::save_state`.
+impl InputMethod with fn on_load_state(_self, _key, _data, _cx) {
   ()
 }

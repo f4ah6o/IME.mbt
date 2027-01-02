@@ -1,0 +1,115 @@
+// Generated file, DON'T EDIT IT
+package "f4ah6o/ime/ja"
+
+import {
+  "f4ah6o/ime",
+}
+
+// Values
+pub fn build_zenz_payload(String, String, String, String) -> String
+
+pub fn decode_binary(Bytes) -> HistoryStore?
+
+pub fn dictionary_candidates(String) -> Array[String]
+
+pub fn fuzzy_dictionary_candidates(String, max_distance? : Int32) -> Array[String]
+
+pub fn hiragana_to_katakana(String) -> String
+
+pub fn normalize_romaji_typo(String) -> String
+
+pub fn romaji_to_kana(String) -> String
+
+pub fn segment_reading(String, HistoryStore) -> Array[Bunsetsu]
+
+pub fn typo_candidates(String) -> Array[String]
+
+// Errors
+
+// Types and methods
+pub(all) struct Bunsetsu {
+  mut reading : String
+  mut surface : String
+  mut candidates : Array[String]
+  mut selected : Int32
+  mut resized_by_user : Bool
+}
+
+pub(all) struct ConversionState {
+  // private fields
+}
+pub fn ConversionState::active_index(Self) -> Int32
+pub fn ConversionState::active_reading(Self) -> String
+pub fn ConversionState::active_selected(Self) -> Int32
+pub fn ConversionState::active_surface(Self) -> String
+pub fn ConversionState::commit_text(Self) -> String
+pub fn ConversionState::current_candidates(Self) -> Array[String]
+pub fn ConversionState::cycle_candidate(Self, Int32) -> Unit
+pub fn ConversionState::insert_literal(Self, String) -> Bool
+pub fn ConversionState::learn(Self, HistoryStore, String) -> Unit
+pub fn ConversionState::merge_async_candidates(Self, String) -> Int32
+pub fn ConversionState::move_focus(Self, Int32) -> Bool
+pub fn ConversionState::new(String, HistoryStore) -> Self
+pub fn ConversionState::reading(Self) -> String
+pub fn ConversionState::resize_active(Self, Int32) -> Bool
+pub fn ConversionState::segments(Self) -> Array[Bunsetsu]
+pub fn ConversionState::select_candidate(Self, Int32) -> Bool
+pub fn ConversionState::start(String, HistoryStore) -> Self
+pub fn ConversionState::to_preedit(Self) -> @ime.Preedit
+pub fn ConversionState::zenz_payload(Self, String) -> String
+
+pub(all) struct EditableRomaji {
+  // private fields
+}
+pub fn EditableRomaji::backspace(Self) -> Bool
+pub fn EditableRomaji::candidates(Self) -> Array[String]
+pub fn EditableRomaji::clear(Self) -> Unit
+pub fn EditableRomaji::cursor(Self) -> Int32
+pub fn EditableRomaji::delete(Self) -> Bool
+pub fn EditableRomaji::insert(Self, String) -> Unit
+pub fn EditableRomaji::insert_char(Self, Char) -> Unit
+pub fn EditableRomaji::insert_literal(Self, String) -> Unit
+pub fn EditableRomaji::is_empty(Self) -> Bool
+pub fn EditableRomaji::kana(Self) -> String
+pub fn EditableRomaji::move_left(Self) -> Bool
+pub fn EditableRomaji::move_right(Self) -> Bool
+pub fn EditableRomaji::new() -> Self
+pub fn EditableRomaji::preedit_cursor(Self) -> Int32
+pub fn EditableRomaji::raw(Self) -> String
+pub fn EditableRomaji::set_cursor(Self, Int32) -> Unit
+pub fn EditableRomaji::text(Self) -> String
+
+pub struct FuzzyDict {
+  entries : Array[(String, String)]
+}
+pub fn FuzzyDict::insert(Self, String, String) -> Unit
+pub fn FuzzyDict::lookup(Self, String, max_distance? : Int32) -> Array[String]
+pub fn FuzzyDict::new() -> Self
+
+pub(all) struct HistoryStore {
+  // private fields
+}
+pub fn HistoryStore::bigram_candidate(Self, String, String) -> String?
+pub fn HistoryStore::candidates(Self, String) -> Array[String]
+pub fn HistoryStore::clear(Self) -> Unit
+pub fn HistoryStore::decode_binary(Bytes) -> Self?
+pub fn HistoryStore::encode_binary(Self) -> Bytes
+pub fn HistoryStore::entry_count(Self) -> Int32
+pub fn HistoryStore::load_binary(Self, Bytes) -> Bool
+pub fn HistoryStore::new() -> Self
+pub fn HistoryStore::preferred_char_len(Self, String) -> Int32?
+pub fn HistoryStore::record_bigram(Self, String, String, String) -> Unit
+pub fn HistoryStore::record_candidate(Self, String, String) -> Unit
+pub fn HistoryStore::record_commit(Self, String, String, String) -> Unit
+pub fn HistoryStore::record_range(Self, String, Int32) -> Unit
+pub fn HistoryStore::with_capacity(Int32) -> Self
+
+pub(all) struct Segmenter {
+  // private fields
+}
+pub fn Segmenter::new(HistoryStore) -> Self
+pub fn Segmenter::segment(Self, String) -> Array[Bunsetsu]
+
+// Type aliases
+
+// Traits

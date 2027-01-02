@@ -1,0 +1,380 @@
+{
+  "name": "mime_reference",
+  "engine": "mime",
+  "steps": [
+    {
+      "type": "ascii",
+      "text": "MIME"
+    },
+    {
+      "type": "key",
+      "key": "Shift+Space"
+    },
+    {
+      "type": "ascii",
+      "text": "desu"
+    },
+    {
+      "type": "expect",
+      "preedit": "MIME です",
+      "buffer": ""
+    },
+    {
+      "type": "key",
+      "key": "Space"
+    },
+    {
+      "type": "expect",
+      "preedit": "MIME です",
+      "segments": [
+        {
+          "text": "MIME",
+          "style": "inactive"
+        },
+        {
+          "text": " ",
+          "style": "inactive"
+        },
+        {
+          "text": "です",
+          "style": "active"
+        }
+      ],
+      "candidates": [
+        "です",
+        "デス"
+      ],
+      "selected": 0,
+      "pending": 1
+    },
+    {
+      "type": "async",
+      "ticket_index": -1,
+      "payload": "です|デス"
+    },
+    {
+      "type": "expect",
+      "preedit": "MIME です",
+      "candidates": [
+        "です",
+        "デス"
+      ],
+      "selected": 0,
+      "pending": 0
+    },
+    {
+      "type": "key",
+      "key": "Enter"
+    },
+    {
+      "type": "expect",
+      "buffer": "MIME です",
+      "cursor": 7,
+      "preedit": null,
+      "last_commit": "MIME です"
+    },
+    {
+      "type": "ascii",
+      "text": "kyou"
+    },
+    {
+      "type": "key",
+      "key": "Space"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日",
+      "segments": [
+        {
+          "text": "今日",
+          "style": "active"
+        }
+      ],
+      "candidates": [
+        "今日",
+        "京",
+        "きょう",
+        "今日は",
+        "きょうは"
+      ],
+      "selected": 0,
+      "pending": 1
+    },
+    {
+      "type": "async",
+      "ticket_index": -1,
+      "payload": "今日|京"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日",
+      "selected": 0,
+      "pending": 0
+    },
+    {
+      "type": "key",
+      "key": "Enter"
+    },
+    {
+      "type": "expect",
+      "buffer": "MIME です今日",
+      "cursor": 9,
+      "preedit": null
+    },
+    {
+      "type": "ascii",
+      "text": "kyp"
+    },
+    {
+      "type": "expect",
+      "preedit": "kyp"
+    },
+    {
+      "type": "key",
+      "key": "Backspace"
+    },
+    {
+      "type": "expect",
+      "preedit": "ky"
+    },
+    {
+      "type": "ascii",
+      "text": "ou"
+    },
+    {
+      "type": "expect",
+      "preedit": "きょう"
+    },
+    {
+      "type": "key",
+      "key": "Escape"
+    },
+    {
+      "type": "expect",
+      "preedit": null,
+      "buffer": "MIME です今日"
+    },
+    {
+      "type": "ascii",
+      "text": "kyouha"
+    },
+    {
+      "type": "key",
+      "key": "Space"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日は",
+      "segments": [
+        {
+          "text": "今日",
+          "style": "active"
+        },
+        {
+          "text": "は",
+          "style": "inactive"
+        }
+      ],
+      "pending": 1
+    },
+    {
+      "type": "key",
+      "key": "Shift+Right"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日は",
+      "segments": [
+        {
+          "text": "今日は",
+          "style": "active"
+        }
+      ]
+    },
+    {
+      "type": "key",
+      "key": "Enter"
+    },
+    {
+      "type": "expect",
+      "buffer": "MIME です今日今日は",
+      "cursor": 12,
+      "preedit": null
+    },
+    {
+      "type": "restart_session"
+    },
+    {
+      "type": "expect",
+      "buffer": "MIME です今日今日は",
+      "cursor": 12,
+      "preedit": null
+    },
+    {
+      "type": "ascii",
+      "text": "kyouha"
+    },
+    {
+      "type": "key",
+      "key": "Space"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日は",
+      "segments": [
+        {
+          "text": "今日は",
+          "style": "active"
+        }
+      ],
+      "pending": 1
+    },
+    {
+      "type": "async",
+      "ticket_index": -1,
+      "payload": "今日は|きょうは"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日は",
+      "segments": [
+        {
+          "text": "今日は",
+          "style": "active"
+        }
+      ],
+      "pending": 0
+    },
+    {
+      "type": "key",
+      "key": "Enter"
+    },
+    {
+      "type": "expect",
+      "buffer": "MIME です今日今日は今日は",
+      "cursor": 15,
+      "preedit": null
+    },
+    {
+      "type": "ascii",
+      "text": "kyou"
+    },
+    {
+      "type": "key",
+      "key": "Space"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日",
+      "candidates": [
+        "今日",
+        "京",
+        "きょう",
+        "今日は",
+        "きょうは"
+      ],
+      "selected": 0,
+      "pending": 1
+    },
+    {
+      "type": "async",
+      "ticket_index": -1,
+      "payload": "元気|今日"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日",
+      "candidates": [
+        "今日",
+        "京",
+        "きょう",
+        "今日は",
+        "きょうは",
+        "元気"
+      ],
+      "selected": 0,
+      "pending": 0
+    },
+    {
+      "type": "key",
+      "key": "Tab"
+    },
+    {
+      "type": "expect",
+      "preedit": "京",
+      "selected": 1,
+      "pending": 0
+    },
+    {
+      "type": "key",
+      "key": "Escape"
+    },
+    {
+      "type": "expect",
+      "preedit": "きょう",
+      "buffer": "MIME です今日今日は今日は"
+    },
+    {
+      "type": "key",
+      "key": "Escape"
+    },
+    {
+      "type": "expect",
+      "preedit": null
+    },
+    {
+      "type": "ascii",
+      "text": "kyou"
+    },
+    {
+      "type": "key",
+      "key": "Space"
+    },
+    {
+      "type": "expect",
+      "preedit": "今日",
+      "selected": 0,
+      "pending": 1
+    },
+    {
+      "type": "key",
+      "key": "Tab"
+    },
+    {
+      "type": "expect",
+      "preedit": "京",
+      "selected": 1,
+      "pending": 1
+    },
+    {
+      "type": "async",
+      "ticket_index": -1,
+      "payload": "古い候補|元気"
+    },
+    {
+      "type": "expect",
+      "preedit": "京",
+      "candidates": [
+        "今日",
+        "京",
+        "きょう",
+        "今日は",
+        "きょうは"
+      ],
+      "selected": 1,
+      "pending": 0
+    },
+    {
+      "type": "key",
+      "key": "Escape"
+    },
+    {
+      "type": "key",
+      "key": "Escape"
+    },
+    {
+      "type": "expect",
+      "preedit": null
+    }
+  ]
+}
